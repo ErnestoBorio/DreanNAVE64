@@ -6,7 +6,11 @@
 ; Output: bin/drean_nave_64.prg
 ; ==============================================================================
 
-!to "bin/drean_nave_64.prg", cbm
+!ifdef TAPE_BUILD {
+    !to "bin/drean_nave_64_tape.prg", cbm
+} else {
+    !to "bin/drean_nave_64.prg", cbm
+}
 
 * = $0801
 

@@ -105,11 +105,13 @@ hiscore_init:
 ;          Re-stamps updated high score onto title screen bitmap.
 ; ==============================================================================
 hiscore_boot_sync:
+!ifndef TAPE_BUILD {
     jsr hiscore_load
     bcc @sync_done
     ; If loading failed (file not found or error), create empty/default file on disk
     jsr hiscore_save
 @sync_done:
+}
     lda top10_scores_lo + 0
     sta g_high_score + 0
     lda top10_scores_hi + 0
@@ -928,10 +930,13 @@ hiscore_insert_score:
     lda top10_scores_hi + 0
     sta g_high_score + 1
 
-    ; 5. Save updated Top 10 table to Drive 8
+    ; 5. Save updated Top 10 table to Drive 8 (disk builds only)
+!ifndef TAPE_BUILD {
     jsr hiscore_save
+}
     rts
 
+!ifndef TAPE_BUILD {
 ; ==============================================================================
 ; Top 10 High Scores Disk Persistence Subsystem (Drive 8)
 ; ==============================================================================
@@ -1156,5 +1161,6 @@ hiscore_save:
     jsr hiscore_finish_io
     sec                         ; Carry set = failed
     rts
+}
 
 

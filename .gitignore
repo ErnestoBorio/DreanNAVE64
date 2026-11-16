@@ -14,5 +14,6 @@ bin/
 tools/*
 !tools/build_title_bitmap.py
 !tools/blank_disk.d64
+!tools/prg2tap.py
 # IDE / editor settings
 .vscode/settings.json

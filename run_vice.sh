@@ -22,10 +22,14 @@ fi
 PRG_PATH="$SCRIPT_DIR/bin/drean_nave_64.prg"
 
 NO_BUILD=0
+USE_TAPE=0
 for arg in "$@"; do
     case "$arg" in
         --no-build|--skip-build|-n)
             NO_BUILD=1
+            ;;
+        --tape|-t)
+            USE_TAPE=1
             ;;
     esac
 done
@@ -37,16 +41,29 @@ if [[ "$NO_BUILD" -eq 1 ]]; then
         "$SCRIPT_DIR/build.sh"
     fi
 else
-    echo "==> Compiling latest C64 binary and D64 disk image..."
+    echo "==> Compiling latest C64 binaries and images..."
     "$SCRIPT_DIR/build.sh"
 fi
 
-TARGET_MEDIA="$D64_PATH"
-if [[ ! -f "$TARGET_MEDIA" ]]; then
-    TARGET_MEDIA="$PRG_PATH"
+if [[ "$USE_TAPE" -eq 1 ]]; then
+    TAPE_PATH="$SCRIPT_DIR/bin/drean_nave_64_tape_${VERSION}.tap"
+    if [[ ! -f "$TAPE_PATH" && -f "$SCRIPT_DIR/bin/drean_nave_64_tape.tap" ]]; then
+        TAPE_PATH="$SCRIPT_DIR/bin/drean_nave_64_tape.tap"
+    fi
+    if [[ ! -f "$TAPE_PATH" ]]; then
+        TAPE_PATH="$SCRIPT_DIR/bin/drean_nave_64_tape.prg"
+    fi
+    TARGET_MEDIA="$TAPE_PATH"
+    DISK_ARGS=(-drive8type 0)
+    MEDIA_LABEL="Tape ($TARGET_MEDIA, Drive 8 disconnected)"
+else
+    TARGET_MEDIA="$D64_PATH"
+    if [[ ! -f "$TARGET_MEDIA" ]]; then
+        TARGET_MEDIA="$PRG_PATH"
+    fi
+    DISK_ARGS=(-drive8type 1541 -drive8truedrive -attach8rw)
+    MEDIA_LABEL="Drive 8 ($TARGET_MEDIA)"
 fi
-
-DISK_ARGS=(-drive8type 1541 -drive8truedrive -attach8rw)
 
 # 1. Check if user specified a custom VICE path in environment
 if [[ -n "$VICE_BIN" && -x "$VICE_BIN" ]]; then
@@ -103,7 +120,7 @@ fi
 
 # 5. Run emulator or report missing binary
 if [[ -n "$EXEC_CMD" ]]; then
-    echo "==> Launching VICE with $TARGET_MEDIA (Drive 8)..."
+    echo "==> Launching VICE with $MEDIA_LABEL..."
     "${EXEC_CMD[@]}"
 else
     echo "==> Error: VICE emulator executable not found."

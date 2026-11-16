@@ -36,10 +36,9 @@
   * Displays Top 10 pilot scores formatted as a Commodore 64 disk directory listing (`609 BLOCKS FREE.`, `READY.`, blinking block cursor).
   * Interactive 3-letter pilot initials entry with full keyboard support.
   * Auto-persists to **Device 8** disk image (`HIGHSCORES`).
-* **Automated D64 Disk Image Workflow**:
-  * Formats and builds `bin/drean_nave_64_<version>.d64` (e.g. `drean_nave_64_v1.0.d64`, symlinked as `bin/drean_nave_64.d64`) containing the game binary and high scores table.
-  * Auto-generates initial factory table on first boot if missing.
-  * Dedicated script and VS Code task to reset scores back to factory defaults.
+* **Automated Dual Build Workflow (Disk & Tape Deliverables)**:
+  * **Disk Edition** (`.d64` and `.prg`): Formats and builds `bin/drean_nave_64_<version>.d64` (e.g. `drean_nave_64_v1.0.d64`, symlinked as `bin/drean_nave_64.d64`) containing the game binary and high scores disk persistence subsystem.
+  * **Cassette Tape Edition** (`.tap` and `.prg`): Generates `bin/drean_nave_64_tape_<version>.tap` (symlinked as `bin/drean_nave_64_tape.tap`) and `bin/drean_nave_64_tape.prg`. Zero Drive 8 / disk I/O calls for 100% hardware compatibility on standalone C64 setups with a Datassette or modern tape emulators (Tapuino, Tapecart); active session Top 10 high scores remain fully functional in RAM.
 
 ---
 
@@ -82,30 +81,41 @@
 
 ### Quick Build
 
-To build the standalone PRG and unified D64 disk image:
+To produce both Disk (`.prg`, `.d64`) and Tape (`.prg`, `.tap`) builds:
 
 ```bash
 ./build.sh
 ```
 
-Build outputs in `bin/`:
-* `bin/drean_nave_64.prg`: Standalone Commodore 64 binary executable.
-* `bin/drean_nave_64_<version>.d64` (e.g. `drean_nave_64_v1.0.d64`, symlinked to `drean_nave_64.d64`): Standard 1541 disk image (with autostart PRG & `highscores`).
-* `bin/vice.lbl` / `bin/drean_nave_64.vs`: Debug symbol tables for VICE and Retro Debugger.
+Build outputs generated in `bin/`:
+* **Disk Edition**:
+  * `bin/drean_nave_64.prg` (and `bin/drean_nave_64_<version>.prg`): Disk executable with Drive 8 high score persistence.
+  * `bin/drean_nave_64_<version>.d64` (symlinked as `bin/drean_nave_64.d64`): Standard 1541 disk image.
+  * `bin/vice.lbl` / `bin/drean_nave_64.vs`: VICE and Retro Debugger symbols for the disk build.
+* **Cassette Tape Edition**:
+  * `bin/drean_nave_64_tape.prg` (and `bin/drean_nave_64_tape_<version>.prg`): Standalone executable with zero disk IEC calls (RAM session high scores).
+  * `bin/drean_nave_64_tape_<version>.tap` (symlinked as `bin/drean_nave_64_tape.tap`): Standard C64 KERNAL TAP cassette image ready for real tape recording or Datassette emulators.
+  * `bin/vice_tape.lbl` / `bin/drean_nave_64_tape.vs`: VICE symbols for the tape build.
 
 ### Launching Emulators
 
-* **VICE (with Rebuild)**:
+* **VICE (Disk Edition - Rebuild & Reset High Scores)**:
   ```bash
   ./run_vice.sh
   ```
   Rebuilds the project (resetting high scores to factory defaults) and launches `x64sc` with Drive 8 attached in read/write mode.
 
-* **VICE (Preserve High Scores / No Build)**:
+* **VICE (Disk Edition - Preserve High Scores / No Build)**:
   ```bash
   ./run_vice.sh --no-build
   ```
   Launches VICE using the existing D64 image without rebuilding, preserving saved high scores across play sessions.
+
+* **VICE (Tape Edition - Drive 8 Disconnected)**:
+  ```bash
+  ./run_vice.sh --tape
+  ```
+  Launches VICE with Drive 8 disconnected and loads the cassette TAP image directly.
 
 * **Retro Debugger**:
   ```bash
@@ -125,6 +135,7 @@ Pre-configured tasks are available under **Terminal $\rightarrow$ Run Task...**:
 * `Build & Run Debugger` (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> default build task)
 * `Build & Run VICE` (rebuilds and resets high scores)
 * `Launch VICE (No Build)` (launches emulator without rebuilding; preserves saved high scores)
+* `Launch VICE Tape` (launches tape version in VICE with Drive 8 disconnected)
 * `Build PRG Only`
 * `Delete High Scores`
 
