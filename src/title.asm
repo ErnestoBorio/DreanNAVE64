@@ -1,7 +1,7 @@
 ; ==============================================================================
 ; TITLE.ASM - Attract & Title Screen Subsystem (Hi-Res Monochrome Bitmap Mode)
 ; ==============================================================================
-; Target: Commodore 64 (50 Hz PAL, TATE Rotated Screen)
+; Target: Commodore 64 (60 Hz NTSC, TATE Rotated Screen)
 ; Assembler: ACME 6502 Assembler
 ; ==============================================================================
 ; Displays:
@@ -25,8 +25,8 @@ s_prompt_state:     !byte 0     ; Current color byte of prompt ($10 = visible, $
 s_hiscore_row:      !byte 0     ; Dynamic cursor row for stamping high score digits
 s_digit_idx:        !byte 0     ; Digit buffer index during high score stamping
 s_attract_screen:   !byte 0     ; 0 = Title Bitmap screen, 1 = Top 10 Directory screen
-s_attract_timer_lo: !byte <500  ; Attract mode alternation countdown (500 frames = 10.0s)
-s_attract_timer_hi: !byte >500
+s_attract_timer_lo: !byte <600  ; Attract mode alternation countdown (600 frames = 10.0s @ 60 Hz NTSC)
+s_attract_timer_hi: !byte >600
 g_title_show_hiscore_first: !byte 0 ; 1 = jump directly to Top 10 Directory screen
 
 ; ------------------------------------------------------------------------------
@@ -68,10 +68,7 @@ title_enter:
     sta s_title_lockout
     lda #0
     sta s_title_released
-    lda #<500
-    sta s_attract_timer_lo      ; 500 frames = 10.0s
-    lda #>500
-    sta s_attract_timer_hi
+    jsr title_reset_attract_timer
 
     lda g_title_show_hiscore_first
     beq +
@@ -352,7 +349,7 @@ title_update:
     jsr hiscore_screen_update
 
     ; --------------------------------------------------------------------------
-    ; 3. Attract Mode 7-second Alternation Timer (350 frames @ 50 Hz PAL)
+    ; 3. Attract Mode 10-second Alternation Timer (600 frames @ 60 Hz NTSC)
     ; --------------------------------------------------------------------------
 @tick_attract_timer:
     lda s_attract_timer_lo
@@ -363,11 +360,8 @@ title_update:
     ora s_attract_timer_hi
     bne @done
 
-    ; Timer expired: Reset to 500 frames (10.0s) and toggle screen
-    lda #<500
-    sta s_attract_timer_lo
-    lda #>500
-    sta s_attract_timer_hi
+    ; Timer expired: Reset to 10.0s (600 frames @ 60 Hz NTSC) and toggle screen
+    jsr title_reset_attract_timer
 
     lda s_attract_screen
     eor #$01
@@ -439,4 +433,16 @@ title_exit:
     jsr starfield_init
 
     ; 6. Clear Row 0 HUD
-    jmp hud_clear
+    jsr hud_clear
+    rts
+
+; ==============================================================================
+; Subroutine: title_reset_attract_timer
+; Purpose: Resets 10.0-second attract alternation timer (600 frames @ 60 Hz NTSC).
+; ==============================================================================
+title_reset_attract_timer:
+    lda #<600                   ; 600 frames = 10.0s @ 60 Hz NTSC
+    sta s_attract_timer_lo
+    lda #>600
+    sta s_attract_timer_hi
+    rts

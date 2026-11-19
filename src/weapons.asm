@@ -1,7 +1,7 @@
 ; ==============================================================================
 ; WEAPONS.ASM - Player Weapons & Missile Subsystem (Phase 3)
 ; ==============================================================================
-; Target: Commodore 64 (50 Hz PAL)
+; Target: Commodore 64 (60 Hz NTSC)
 ; Assembler: ACME 6502 Assembler
 ;
 ; Manages:
@@ -13,7 +13,7 @@
 ; ==============================================================================
 
 NUM_ENERGY_COLORS   = 8         ; 8-color Energy Palette sequence length
-PLAYER_SHOT_SPEED   = 45        ; Player missile speed (pixels per frame at 50 Hz PAL)
+PLAYER_SHOT_SPEED   = 45        ; Player missile speed (pixels per frame at 60 Hz NTSC)
 
 ; ------------------------------------------------------------------------------
 ; Shared Energy Color Palette Sequence (8 vibrant colors)

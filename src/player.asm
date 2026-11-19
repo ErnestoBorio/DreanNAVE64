@@ -1,7 +1,7 @@
 ; ==============================================================================
 ; PLAYER.ASM - Player Ship Entity & Hardware Sprite Subsystem (Phase 2)
 ; ==============================================================================
-; Target: Commodore 64 (50 Hz PAL)
+; Target: Commodore 64 (60 Hz NTSC)
 ; Assembler: ACME 6502 Assembler
 ;
 ; Manages the player ship state, 8-way directional motion, screen boundary
@@ -9,7 +9,7 @@
 ; ==============================================================================
 
 PLAYER_SPRITE_BLOCK = 192       ; Base sprite block in VIC-II RAM ($3000 / 64 = 192)
-PLAYER_SPEED        = 3         ; Player movement speed (pixels per frame at 50 Hz PAL)
+PLAYER_SPEED        = 2         ; Player movement speed (pixels per frame at 60 Hz NTSC: 120 px/s)
 
 ; ------------------------------------------------------------------------------
 ; Player Entity Data RAM Variables

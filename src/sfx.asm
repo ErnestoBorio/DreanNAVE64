@@ -60,6 +60,7 @@ sound_init:
     sta sfx_v3_priority
     sta sfx_v3_pitch_lo
     sta sfx_v3_pitch_hi
+    sta s_ntsc_music_counter
 
     ; Set Master Volume to Maximum (15) with no filter routing
     lda #$0f
@@ -601,7 +602,7 @@ sfx_play_key_click:
 ;   Voice 1: Ceremonial Trumpet (50% pulse wave, noble melody reaching high G5)
 ;   Voice 2: Regal Horns (Sawtooth brass, flowing ceremonial counterpoint)
 ;   Voice 3: Stately Bass Foundation (Deep triangle march pedal & root movement)
-; Total duration: 216 frames (~4.32s at 50 Hz PAL)
+; Total duration: 216 frames (~3.6s at 60 Hz NTSC)
 ; ==============================================================================
 sfx_play_game_over:
     lda #$0f                    ; Ensure master volume is at maximum
@@ -675,7 +676,7 @@ sfx_play_game_over:
 
 ; ==============================================================================
 ; Subroutine: sound_update
-; Purpose: Called once per PAL frame (50 Hz). Updates active SFX channels.
+; Purpose: Called once per NTSC frame (60 Hz). Updates active SFX channels.
 ; Notes:   Preserves ALL registers (A, X, Y).
 ; ==============================================================================
 sound_update:
@@ -688,6 +689,13 @@ sound_update:
     lda g_music_playing
     beq @update_sfx_channels
 
+    ; NTSC tempo tuning: skip 1 frame out of 8 (52.5 Hz cadence, ~12.5% reduction)
+    inc s_ntsc_music_counter
+    lda s_ntsc_music_counter
+    and #$07
+    beq @sound_update_exit
+
+@do_play_music:
     ; Preserve Zero Page $FA..$FF and restore SID persistent ZP ($FD..$FF)
     ldx #5
 -   lda $fa, x
@@ -1512,8 +1520,9 @@ sfx_v3_priority:    !byte 0
 sfx_v3_pitch_lo:    !byte 0
 sfx_v3_pitch_hi:    !byte 0
 
-g_music_playing:    !byte 0
-s_sid_zp_fd:        !byte 0
+g_music_playing:        !byte 0
+s_ntsc_music_counter:   !byte 0
+s_sid_zp_fd:            !byte 0
 s_sid_zp_fe:        !byte 0
 s_sid_zp_ff:        !byte 0
 s_caller_zp_fa:     !fill 6, 0

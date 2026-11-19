@@ -1,15 +1,15 @@
 ; ==============================================================================
 ; MAIN.ASM - Drean NAVE 64 Main Entry Point & Core Frame Loop
 ; ==============================================================================
-; Target: Commodore 64 (50 Hz PAL)
+; Target: Commodore 64 (60 Hz NTSC)
 ; Assembler: ACME 6502 Assembler
-; Output: bin/drean_nave_64.prg
+; Output: bin/drean_nave_64_disk.prg (or bin/drean_nave_64_tape.prg)
 ; ==============================================================================
 
 !ifdef TAPE_BUILD {
     !to "bin/drean_nave_64_tape.prg", cbm
 } else {
-    !to "bin/drean_nave_64.prg", cbm
+    !to "bin/drean_nave_64_disk.prg", cbm
 }
 
 * = $0801
@@ -128,14 +128,14 @@ start:
     cli                         ; Enable 6502 maskable interrupts
 
 ; ==============================================================================
-; Main 50 Hz PAL Game Loop (Hardware Vertical Blank Synchronization)
+; Main 60 Hz NTSC Game Loop (Hardware Vertical Blank Synchronization)
 ; ==============================================================================
 main_loop:
     ; Synchronize to the start of Vertical Blank (Scanline 256 / Bottom Border)
-    ; Step 1: Wait for any remaining VBLANK/bottom border lines (256..311) from previous frame to wrap
+    ; Step 1: Wait for any remaining VBLANK/bottom border lines (256..262) from previous frame to wrap
 @wait_top:
     lda VIC_CTRL1
-    bmi @wait_top       ; Loop while Bit 7 = 1 (lines 256..311)
+    bmi @wait_top       ; Loop while Bit 7 = 1 (lines 256..262)
 
     ; Step 2: Wait until raster reaches line 256 (Bit 7 becomes 1, bottom border start)
 @wait_bottom:
@@ -145,13 +145,13 @@ main_loop:
     ; 2. Read & Update Input
     jsr input_update
 
-    ; 3. Update Game Elapsed Time Counter (50 Hz PAL)
+    ; 3. Update Game Elapsed Time Counter (60 Hz NTSC)
     jsr game_timer_update
 
     ; 4. Update Current Game Flow State Machine
     jsr gamestate_update
 
-    ; 5. Update SID Sound Engine (50 Hz PAL)
+    ; 5. Update SID Sound Engine (60 Hz NTSC)
     jsr sound_update
 
     jmp main_loop
@@ -319,12 +319,12 @@ game_timer_init:
 
 ; ==============================================================================
 ; Subroutine: game_timer_update
-; Purpose: Advances 50 Hz PAL frame counter and updates elapsed MM:SS / total seconds.
+; Purpose: Advances 60 Hz NTSC frame counter and updates elapsed MM:SS / total seconds.
 ; ==============================================================================
 game_timer_update:
     inc g_game_time_frames
     lda g_game_time_frames
-    cmp #50                     ; 50 frames = 1 second in PAL (50 Hz)
+    cmp #60                     ; 60 frames = 1 second in NTSC (60 Hz)
     bne @timer_done
     lda #0
     sta g_game_time_frames
@@ -354,9 +354,9 @@ game_timer_update:
     rts
 
 ; ------------------------------------------------------------------------------
-; Game Elapsed Time State Variables
+; Game Elapsed Time State Variables (60 Hz NTSC)
 ; ------------------------------------------------------------------------------
-g_game_time_frames:     !byte 0 ; Current second frame fraction (0..49)
+g_game_time_frames:     !byte 0 ; Current second frame fraction (0..59)
 g_game_time_sec:        !byte 0 ; Elapsed seconds of current minute (0..59)
 g_game_time_min:        !byte 0 ; Elapsed minutes of current session (0..255)
 g_game_time_total_sec:  !word 0 ; Total elapsed seconds (0..65535, ~18.2 hours)

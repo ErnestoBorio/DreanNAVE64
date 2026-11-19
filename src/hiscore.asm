@@ -1,7 +1,7 @@
 ; ==============================================================================
 ; HISCORE.ASM - Top 10 High Scores Table & C64 Directory Display Subsystem
 ; ==============================================================================
-; Target: Commodore 64 (50 Hz PAL, TATE Rotated Screen)
+; Target: Commodore 64 (60 Hz NTSC, TATE Rotated Screen)
 ; Assembler: ACME 6502 Assembler
 ; ==============================================================================
 ; Features:
@@ -503,9 +503,11 @@ hiscore_entry_init:
     sta s_entry_cursor_vis
     lda #$ff
     sta s_last_matrix_code
-    lda #<500
+
+    ; 10.0-second inactivity timeout (600 frames @ 60 Hz NTSC)
+    lda #<600
     sta s_entry_timeout_lo
-    lda #>500
+    lda #>600
     sta s_entry_timeout_hi
 
     lda #95                     ; '_'
@@ -698,7 +700,7 @@ hiscore_scan_key:
 ; Purpose: Frame update for initials entry during STATE_GAME_OVER.
 ; ==============================================================================
 hiscore_entry_update:
-    ; 1. Inactivity timeout (500 frames = 10.0s @ 50 Hz PAL)
+    ; 1. Inactivity timeout (600 frames = 10.0s @ 60 Hz NTSC)
     lda s_entry_timeout_lo
     bne +
     dec s_entry_timeout_hi

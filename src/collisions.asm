@@ -1,7 +1,7 @@
 ; ==============================================================================
 ; COLLISIONS.ASM - Collision Detection Subsystem (Phase 6)
 ; ==============================================================================
-; Target: Commodore 64 (50 Hz PAL)
+; Target: Commodore 64 (60 Hz NTSC)
 ; Assembler: ACME 6502 Assembler
 ;
 ; Manages:
@@ -391,7 +391,7 @@ collisions_check_player:
     lda #6
     sta g_debug_border_timer
 
-    ; 2. 70-frame invulnerability window (1.4 seconds at 50 Hz PAL)
+    ; 2. 70-frame invulnerability window (~1.17 seconds at 60 Hz NTSC)
     lda #70
     sta g_player_invuln_timer
 
@@ -409,13 +409,13 @@ collisions_check_player:
     dec g_player_hp
     beq @player_destroyed
 
-    ; Check if HP dropped to 1: trigger 10-second clutch relief (500 PAL frames)
+    ; Check if HP dropped to 1: trigger 10-second clutch relief (600 frames @ 60 Hz NTSC)
     lda g_player_hp
     cmp #1
     bne +
-    lda #<500
+    lda #<600
     sta g_clutch_timer_lo
-    lda #>500
+    lda #>600
     sta g_clutch_timer_hi
 +   rts
 

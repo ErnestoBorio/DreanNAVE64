@@ -1,7 +1,7 @@
 ; ==============================================================================
 ; GAMESTATE.ASM - Core Game Flow State Machine Subsystem
 ; ==============================================================================
-; Target: Commodore 64 (50 Hz PAL)
+; Target: Commodore 64 (60 Hz NTSC)
 ; Assembler: ACME 6502 Assembler
 ; ==============================================================================
 ; Manages Game States:
@@ -22,7 +22,7 @@ STATE_GAME_OVER = 4
 ; State Machine RAM Variables
 ; ------------------------------------------------------------------------------
 g_game_state:   !byte STATE_TITLE
-g_state_timer:  !byte 0         ; General state countdown timer (PAL frames)
+g_state_timer:  !byte 0         ; General state countdown timer (60 Hz NTSC frames)
 g_entering_initials: !byte 0    ; 1 = Player entering initials on Game Over screen
 
 ; Text for READY! banner
@@ -163,8 +163,8 @@ state_ready_enter:
     cpx #6
     bne -
 
-    ; 3. Set 1.5-second countdown timer (75 PAL frames)
-    lda #75
+    ; 3. Set 1.5-second countdown timer (90 frames @ 60 Hz NTSC)
+    lda #90
     sta g_state_timer
 
     ; 4. Render player ship so it is visible during READY
@@ -248,8 +248,8 @@ state_playing_exit:
 ; State 3: STATE_DYING
 ; ==============================================================================
 state_dying_enter:
-    ; Set 3.0-second death explosion timer (150 PAL frames)
-    lda #150
+    ; Set 3.0-second death explosion timer (180 frames @ 60 Hz NTSC)
+    lda #180
     sta g_state_timer
     rts
 
@@ -306,7 +306,7 @@ state_game_over_enter:
 @no_initials:
     lda #0
     sta g_entering_initials
-    ; Set 5.0-second countdown timer (250 PAL frames)
+    ; Set 4.2-second countdown timer (250 frames @ 60 Hz NTSC)
     lda #250
     sta g_state_timer
     rts

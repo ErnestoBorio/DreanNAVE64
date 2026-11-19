@@ -1,17 +1,17 @@
 ; ==============================================================================
 ; STARFIELD.ASM - High-Performance Fine-Scrolling Starfield Subsystem
 ; ==============================================================================
-; Target: Commodore 64 (50 Hz PAL)
+; Target: Commodore 64 (60 Hz NTSC)
 ; Assembler: ACME 6502 Assembler
 ; 
 ; Architecture & Performance:
 ; - 5 stars per row across all 24 playfield rows (120 active stars total).
-; - Uniform 2 pixels/frame smooth scrolling (100 pixels/sec at 50 Hz PAL).
+; - Uniform 2 pixels/frame smooth scrolling (120 pixels/sec at 60 Hz NTSC).
 ; - Fine scroll register ($D016) steps: 7 -> 5 -> 3 -> 1 -> 7 (with coarse shift).
 ; - Spans all the way up to Column 38 so stars continuously appear at the very top.
 ; - On coarse shift (every 4 frames), advances 120 stars in ~4,300 cycles.
 ; - Color RAM for playfield rows is static: 0 cycles spent on Color RAM per frame.
-; - Preserves 100% locked 50 Hz PAL frame budget with zero jitter or stutter.
+; - Preserves 100% locked 60 Hz NTSC frame budget with zero jitter or stutter.
 ; ==============================================================================
 
 ; ------------------------------------------------------------------------------
@@ -199,19 +199,19 @@ starfield_init:
 
 ; ==============================================================================
 ; Subroutine: starfield_update
-; Purpose: Advances 2-pixel hardware fine scroll every frame (100 px/sec at 50 Hz).
-;          When fine scroll wraps (7 -> 5 -> 3 -> 1 -> 7), advances all 120 stars
+; Purpose: Advances 1-pixel hardware fine scroll every frame (60 px/sec at 60 Hz NTSC).
+;          When fine scroll wraps (7 -> 6 -> ... -> 0 -> 7), advances all 120 stars
 ;          by 1 column to the left (< 4,400 cycles).
 ; ==============================================================================
 starfield_update:
-    ; Steady smooth speed: 2 pixels every frame (100 pixels/sec at 50 Hz PAL)
+    ; Steady smooth speed: 1 pixel every frame (60 pixels/sec at 60 Hz NTSC)
     lda g_starfield_fine_x
     sec
-    sbc #2
+    sbc #1
     and #$07
     sta g_starfield_fine_x
-    cmp #6                      ; Wrapped past 0? (fine_x 6..7 indicates wrap with step 2)
-    bcs @do_coarse_shift
+    cmp #7                      ; Wrapped past 0 to 7?
+    beq @do_coarse_shift
     rts
 
 @do_coarse_shift:

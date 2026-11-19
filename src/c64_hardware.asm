@@ -1,7 +1,7 @@
 ; ==============================================================================
 ; C64_HARDWARE.ASM - Commodore 64 Hardware Registers & Equates
 ; ==============================================================================
-; Target: Commodore 64 (MOS 6510 CPU, VIC-II 6569/8565 PAL, CIA 6526 x2, SID 6581)
+; Target: Commodore 64 (MOS 6510 CPU, VIC-II 6567/8562 NTSC, CIA 6526 x2, SID 6581/8580)
 ; Assembler: ACME 6502 Assembler
 ; ==============================================================================
 
@@ -104,7 +104,7 @@ COLOR_LIGHT_BLUE    = 14
 COLOR_LIGHT_GRAY    = 15
 
 ; ------------------------------------------------------------------------------
-; Screen & Playfield Coordinate Constants (PAL C64)
+; Screen & Playfield Coordinate Constants (NTSC C64)
 ; ------------------------------------------------------------------------------
 SPRITE_MIN_X        = 24        ; Left visible border edge
 SPRITE_MAX_X        = 320       ; Right visible border edge (16-bit: High=1, Low=64)

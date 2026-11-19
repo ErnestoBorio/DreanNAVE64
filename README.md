@@ -11,7 +11,7 @@
 ## Features
 
 * **Authentic Arcade TATE Mode**: Designed for vertical (90° rotated) arcade play with dedicated controls and screen layout.
-* **Rock-Solid 50 Hz PAL Engine**: Raster-synchronized execution running at a locked 50 frames per second.
+* **60 Hz NTSC Arcade Engine**: Running at a locked 60 frames per second with raster-synchronized vertical blank execution.
 * **Dual Raster Split & Fine-Scrolling**:
   * Static HUD on Character Row 0 (Status line, Score, Energy gauge, Timer).
   * Raster interrupt split right after scanline 58/59.
@@ -37,8 +37,8 @@
   * Interactive 3-letter pilot initials entry with full keyboard support.
   * Auto-persists to **Device 8** disk image (`HIGHSCORES`).
 * **Automated Dual Build Workflow (Disk & Tape Deliverables)**:
-  * **Disk Edition** (`.d64` and `.prg`): Formats and builds `bin/drean_nave_64_<version>.d64` (e.g. `drean_nave_64_v1.0.d64`, symlinked as `bin/drean_nave_64.d64`) containing the game binary and high scores disk persistence subsystem.
-  * **Cassette Tape Edition** (`.tap` and `.prg`): Generates `bin/drean_nave_64_tape_<version>.tap` (symlinked as `bin/drean_nave_64_tape.tap`) and `bin/drean_nave_64_tape.prg`. Zero Drive 8 / disk I/O calls for 100% hardware compatibility on standalone C64 setups with a Datassette or modern tape emulators (Tapuino, Tapecart); active session Top 10 high scores remain fully functional in RAM.
+  * **Disk Edition** (`.d64` and `.prg`): Formats and builds `bin/drean_nave_64_disk.d64` containing the game binary (`bin/drean_nave_64_disk.prg`) and high scores disk persistence subsystem.
+  * **Cassette Tape Edition** (`.tap` and `.prg`): Generates `bin/drean_nave_64_tape.tap` and `bin/drean_nave_64_tape.prg`. Zero Drive 8 / disk I/O calls for 100% hardware compatibility on standalone C64 setups with a Datassette or modern tape emulators (Tapuino, Tapecart); active session Top 10 high scores remain fully functional in RAM.
 
 ---
 
@@ -89,12 +89,12 @@ To produce both Disk (`.prg`, `.d64`) and Tape (`.prg`, `.tap`) builds:
 
 Build outputs generated in `bin/`:
 * **Disk Edition**:
-  * `bin/drean_nave_64.prg` (and `bin/drean_nave_64_<version>.prg`): Disk executable with Drive 8 high score persistence.
-  * `bin/drean_nave_64_<version>.d64` (symlinked as `bin/drean_nave_64.d64`): Standard 1541 disk image.
-  * `bin/vice.lbl` / `bin/drean_nave_64.vs`: VICE and Retro Debugger symbols for the disk build.
+  * `bin/drean_nave_64_disk.prg`: Disk executable with Drive 8 high score persistence.
+  * `bin/drean_nave_64_disk.d64`: Standard 1541 disk image.
+  * `bin/vice_disk.lbl` / `bin/drean_nave_64_disk.vs`: VICE and Retro Debugger symbols for the disk build.
 * **Cassette Tape Edition**:
-  * `bin/drean_nave_64_tape.prg` (and `bin/drean_nave_64_tape_<version>.prg`): Standalone executable with zero disk IEC calls (RAM session high scores).
-  * `bin/drean_nave_64_tape_<version>.tap` (symlinked as `bin/drean_nave_64_tape.tap`): Standard C64 KERNAL TAP cassette image ready for real tape recording or Datassette emulators.
+  * `bin/drean_nave_64_tape.prg`: Standalone executable with zero disk IEC calls (RAM session high scores).
+  * `bin/drean_nave_64_tape.tap`: Standard C64 KERNAL TAP cassette image ready for real tape recording or Datassette emulators.
   * `bin/vice_tape.lbl` / `bin/drean_nave_64_tape.vs`: VICE symbols for the tape build.
 
 ### Launching Emulators
@@ -103,13 +103,13 @@ Build outputs generated in `bin/`:
   ```bash
   ./run_vice.sh
   ```
-  Rebuilds the project (resetting high scores to factory defaults) and launches `x64sc` with Drive 8 attached in read/write mode.
+  Rebuilds the project (resetting high scores to factory defaults) and launches `x64sc` in NTSC mode with Drive 8 attached in read/write mode.
 
 * **VICE (Disk Edition - Preserve High Scores / No Build)**:
   ```bash
   ./run_vice.sh --no-build
   ```
-  Launches VICE using the existing D64 image without rebuilding, preserving saved high scores across play sessions.
+  Launches VICE in NTSC mode using the existing D64 image without rebuilding, preserving saved high scores across play sessions.
 
 * **VICE (Tape Edition - Drive 8 Disconnected)**:
   ```bash
@@ -127,7 +127,7 @@ Build outputs generated in `bin/`:
   ```bash
   ./delete_hiscores.sh
   ```
-  Removes the `highscores` file from `bin/drean_nave_64.d64`. Next time the game launches, it will re-initialize to factory default scores. (Note: Running `./build.sh` also resets high scores to factory defaults).
+  Removes the `highscores` file from `bin/drean_nave_64_disk.d64`. Next time the game launches, it will re-initialize to factory default scores. (Note: Running `./build.sh` also resets high scores to factory defaults).
 
 ### VS Code Integration
 

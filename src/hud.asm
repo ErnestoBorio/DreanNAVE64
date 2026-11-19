@@ -1,7 +1,7 @@
 ; ==============================================================================
 ; HUD.ASM - Heads-Up Display Subsystem (Phase 8: TATE Mode & Scoring)
 ; ==============================================================================
-; Target: Commodore 64 (50 Hz PAL)
+; Target: Commodore 64 (60 Hz NTSC)
 ; Assembler: ACME 6502 Assembler
 ;
 ; Manages:

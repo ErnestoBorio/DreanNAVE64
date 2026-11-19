@@ -1,7 +1,7 @@
 ; ==============================================================================
 ; ENEMIES.ASM - Dynamic Y-Sorted Sprite Multiplexer & Free-Roaming AI (Phase 6)
 ; ==============================================================================
-; Target: Commodore 64 (50 Hz PAL)
+; Target: Commodore 64 (60 Hz NTSC)
 ; Assembler: ACME 6502 Assembler
 ;
 ; Features:
@@ -59,7 +59,7 @@ g_enemy_y:          !fill MAX_ENEMIES, 0
 g_enemy_base_y:     !fill MAX_ENEMIES, 0
 g_enemy_type:       !fill MAX_ENEMIES, 0
 g_enemy_color:      !fill MAX_ENEMIES, 0
-s_enemy_color_timer: !byte 25   ; Half-second timer (25 frames @ 50 Hz PAL)
+s_enemy_color_timer: !byte 30   ; Half-second timer (30 frames @ 60 Hz NTSC)
 s_enemy_color_idx:   !byte 0    ; Current index in enemy energy sequence (0..5)
 enemy_energy_colors:
     !byte COLOR_CYAN, COLOR_ORANGE, COLOR_LIGHT_BLUE, COLOR_LIGHT_GREEN
@@ -94,7 +94,7 @@ g_squadron_burst_timer: !byte 0     ; Countdown frames until next squad member s
 g_squadron_type:        !byte 0     ; 1 = Convoy, 2 = Pincer, 3 = Sine Flotilla
 g_squadron_y:           !byte 0     ; Shared spawn coordinate for convoy
 
-g_clutch_timer_lo:      !byte 0     ; 1 HP Clutch Relief Timer (50 Hz PAL: 500 frames = 10.0s)
+g_clutch_timer_lo:      !byte 0     ; 1 HP Clutch Relief Timer (60 Hz NTSC: 600 frames = 10.0s)
 g_clutch_timer_hi:      !byte 0
 
 g_boss_milestone_sec_lo:!byte <180  ; First boss at 180s (3:00)
@@ -171,13 +171,13 @@ enemy_table_hp:
 
 
 enemy_table_speed:
-    !byte 0, 1, 2, 2, 2, 2, 2, 2, 1
+    !byte 0, 1, 1, 2, 2, 2, 2, 2, 1
 
 enemy_table_reload:
-    !byte 0, 85, 75, 65, 55, 50, 45, 42, 38
+    !byte 0, 102, 90, 78, 66, 60, 54, 50, 45
 
 enemy_table_shot_speed:
-    !byte 0, 3, 3, 3, 3, 3, 4, 4, 4
+    !byte 0, 2, 2, 2, 3, 3, 3, 3, 3
 
 enemy_table_shot_type:
     !byte 0
@@ -794,8 +794,8 @@ enemy_setup_archetype_slot:
     sta g_enemy_base_y, y       ; Initial Y_center = 136
     lda #8
     sta g_enemy_roam_timer, y
-    ; Spider Scout Spawn timer: start with initial delay (e.g., 100 frames ~ 2 seconds)
-    lda #100
+    ; Spider Scout Spawn timer: start with initial delay (120 frames = 2.0s at 60 Hz NTSC)
+    lda #120
     sta g_enemy_curve_timer, y
     rts
 
@@ -1138,7 +1138,7 @@ enemies_spawn_boss_duel:
 ; Purpose: Updates wave timers, enemies, and free-flying aimed bullets.
 ; ==============================================================================
 enemies_update:
-    ; 0. 1 HP Clutch Relief Timer countdown (500 frames = 10.0s @ 50 Hz PAL)
+    ; 0. 1 HP Clutch Relief Timer countdown (600 frames = 10.0s @ 60 Hz NTSC)
     lda g_clutch_timer_lo
     ora g_clutch_timer_hi
     beq @clutch_done
@@ -1151,10 +1151,10 @@ enemies_update:
     sta g_clutch_timer_hi
 @clutch_done:
 
-    ; 1. Enemy color cycling timer (25 frames = 0.5s in 50 Hz PAL)
+    ; 1. Enemy color cycling timer (30 frames = 0.5s in 60 Hz NTSC)
     dec s_enemy_color_timer
     bne +
-    lda #25
+    lda #30
     sta s_enemy_color_timer
     dec s_enemy_color_idx
     bpl +
@@ -1266,7 +1266,7 @@ enemies_update:
     ; Spawn next squadron member
     jsr enemies_spawn_squadron_member
     dec g_squadron_remaining
-    lda #12                     ; 12 frames until next member
+    lda #15                     ; 15 frames (~0.25s at 60 Hz NTSC) until next member
     sta g_squadron_burst_timer
     jmp @update_entities
 
@@ -1305,11 +1305,11 @@ enemies_update:
     cmp #45
     bcs @after_45s
 
-    ; Phase 1 (0..44s): 50..65 frames (~1.0..1.3s per spawn)
+    ; Phase 1 (0..44s): 60..75 frames (~1.0..1.25s per spawn at 60 Hz NTSC)
     jsr starfield_rand
     and #$0f
     clc
-    adc #50
+    adc #60
     sta g_wave_spawn_timer
     jmp @update_entities
 
@@ -1317,11 +1317,11 @@ enemies_update:
     cmp #90
     bcs @after_90s
 
-    ; Phase 2 (45..89s): 40..55 frames (~0.8..1.1s per spawn)
+    ; Phase 2 (45..89s): 48..63 frames (~0.8..1.05s per spawn at 60 Hz NTSC)
     jsr starfield_rand
     and #$0f
     clc
-    adc #40
+    adc #48
     sta g_wave_spawn_timer
     jmp @update_entities
 
@@ -1329,20 +1329,20 @@ enemies_update:
     cmp #150
     bcs @late_spawn
 
-    ; Phase 3 (90..149s): 35..48 frames (~0.7..1.0s per spawn)
+    ; Phase 3 (90..149s): 42..55 frames (~0.7..0.92s per spawn at 60 Hz NTSC)
     jsr starfield_rand
     and #$0d
     clc
-    adc #35
+    adc #42
     sta g_wave_spawn_timer
     jmp @update_entities
 
 @late_spawn:
-    ; Phase 4 (150s+): 30..42 frames (~0.6..0.85s per spawn)
+    ; Phase 4 (150s+): 36..48 frames (~0.6..0.80s per spawn at 60 Hz NTSC)
     jsr starfield_rand
     and #$0c
     clc
-    adc #30
+    adc #36
     sta g_wave_spawn_timer
 
 @update_entities:
@@ -2022,11 +2022,11 @@ enemies_update:
     lda #0                      ; Move Down
 @bat_sin_dir_set:
     sta g_enemy_pattern, x
-    ; Sinus duration: 50..81 frames (~1.0..1.6s)
+    ; Sinus duration: 60..91 frames (~1.0..1.5s at 60 Hz NTSC)
     jsr starfield_rand
     and #$1f
     clc
-    adc #50
+    adc #60
     sta g_enemy_roam_timer, x
     bne @bat_execute
 
@@ -2037,11 +2037,11 @@ enemies_update:
     jsr starfield_rand
     and #$03                    ; 0..3: Down, Up, Left, Right
     sta g_enemy_pattern, x
-    ; Straight duration: 40..71 frames (~0.8..1.4s)
+    ; Straight duration: 48..79 frames (~0.8..1.3s at 60 Hz NTSC)
     jsr starfield_rand
     and #$1f
     clc
-    adc #40
+    adc #48
     sta g_enemy_roam_timer, x
 
 @bat_execute:
@@ -2291,11 +2291,11 @@ enemies_update:
     jmp @spider_check_fire
 +
 
-    ; Reset timer: random delay between 150..277 frames (~3 to 5.5 seconds)
+    ; Reset timer: random delay between 180..307 frames (~3 to 5.1s at 60 Hz NTSC)
     jsr starfield_rand
     and #$7f
     clc
-    adc #150
+    adc #180
     sta g_enemy_curve_timer, x
 
     ; Find free enemy slot (0..11)
@@ -2940,15 +2940,24 @@ enemies_fire_aimed_bullet:
     bcc @aim_y_dominant         ; ady > 2 * adx -> primary Y axis
 
 @aim_diagonal:
-    ; Mostly 45-degree diagonal: S=3 -> (2, 2), S=4 -> (3, 3)
+    ; Mostly 45-degree diagonal: S=2 -> (1, 1), S=3 -> (2, 2), S=4 -> (3, 3)
     lda s_shot_speed_temp
     cmp #4
-    bcs +
+    bcs @diag_speed4
+    cmp #3
+    bcs @diag_speed3
+    ; S <= 2
+    lda #1
+    sta s_aim_vx_mag
+    sta s_aim_vy_mag
+    jmp @apply_signs
+@diag_speed3:
     lda #2
     sta s_aim_vx_mag
     sta s_aim_vy_mag
     jmp @apply_signs
-+   lda #3
+@diag_speed4:
+    lda #3
     sta s_aim_vx_mag
     sta s_aim_vy_mag
     jmp @apply_signs

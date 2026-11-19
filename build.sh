@@ -18,32 +18,15 @@ if [ -f "tools/build_title_bitmap.py" ] && [ -f "assets/DreanNAVE64.png" ]; then
     python3 tools/build_title_bitmap.py
 fi
 
-# Read version from VERSION file
-VERSION="v1.0"
-if [ -f "VERSION" ]; then
-    V_RAW=$(cat "VERSION" | tr -d '[:space:]')
-    if [ -n "$V_RAW" ]; then
-        if [[ "$V_RAW" == v* || "$V_RAW" == V* ]]; then
-            VERSION="$V_RAW"
-        else
-            VERSION="v$V_RAW"
-        fi
-    fi
-fi
-
-echo "==> Building Drean NAVE 64 version: $VERSION"
-
 # ------------------------------------------------------------------------------
 # 1. DISK BUILD (with 1541 Disk I/O & High Scores Persistence)
 # ------------------------------------------------------------------------------
-echo "==> [1/2] Assembling Disk Version (bin/drean_nave_64.prg)..."
-"$ACME_BIN" --cpu 6502 --labeldump bin/drean_nave_64.vs --vicelabels bin/vice.lbl src/main.asm
+echo "==> [1/2] Assembling Disk Version (bin/drean_nave_64_disk.prg)..."
+"$ACME_BIN" --cpu 6502 --labeldump bin/drean_nave_64_disk.vs --vicelabels bin/vice_disk.lbl src/main.asm
+cp -f bin/vice_disk.lbl bin/vice.lbl 2>/dev/null || true
 
-PRG_FILE="bin/drean_nave_64.prg"
-PRG_VERSIONED="bin/drean_nave_64_${VERSION}.prg"
-cp -f "$PRG_FILE" "$PRG_VERSIONED"
-
-echo "==> Disk PRG assembled: $PRG_FILE (copy: $PRG_VERSIONED)"
+DISK_PRG_FILE="bin/drean_nave_64_disk.prg"
+echo "==> Disk PRG assembled: $DISK_PRG_FILE"
 
 # Find c1541 disk utility executable
 C1541_BIN="/opt/homebrew/bin/c1541"
@@ -52,23 +35,19 @@ if [ ! -f "$C1541_BIN" ]; then
 fi
 
 # Build D64 disk image with game PRG (fresh factory state without saved highscores)
-D64_FILENAME="drean_nave_64_${VERSION}.d64"
-D64_TARGET="bin/$D64_FILENAME"
+DISK_D64_TARGET="bin/drean_nave_64_disk.d64"
 TMP_HISCORE="/tmp/nave_hiscores_sync.prg"
 
 rm -f "$TMP_HISCORE"
 
 if command -v "$C1541_BIN" >/dev/null 2>&1 || [ -x "$C1541_BIN" ]; then
-    echo "==> Creating fresh D64 disk image (resetting high scores to factory defaults): $D64_TARGET..."
+    echo "==> Creating fresh D64 disk image (resetting high scores to factory defaults): $DISK_D64_TARGET..."
 
-    rm -f "$D64_TARGET"
-    "$C1541_BIN" -format "drean nave 64,dn" d64 "$D64_TARGET" \
-                -write "$PRG_FILE" "drean nave 64" >/dev/null
+    rm -f "$DISK_D64_TARGET"
+    "$C1541_BIN" -format "drean nave 64,dn" d64 "$DISK_D64_TARGET" \
+                -write "$DISK_PRG_FILE" "drean nave 64" >/dev/null
 
-    # Also maintain a symlink to bin/drean_nave_64.d64 for compatibility with default tools
-    (cd bin && ln -sf "$D64_FILENAME" "drean_nave_64.d64")
-
-    echo "==> Disk image created: $D64_TARGET (symlinked as bin/drean_nave_64.d64)"
+    echo "==> Disk image created: $DISK_D64_TARGET"
 else
     echo "==> Note: c1541 utility not found. Skipping D64 creation."
 fi
@@ -80,23 +59,19 @@ echo "==> [2/2] Assembling Tape Version (bin/drean_nave_64_tape.prg)..."
 "$ACME_BIN" --cpu 6502 -DTAPE_BUILD=1 --labeldump bin/drean_nave_64_tape.vs --vicelabels bin/vice_tape.lbl src/main.asm
 
 TAPE_PRG_FILE="bin/drean_nave_64_tape.prg"
-TAPE_PRG_VERSIONED="bin/drean_nave_64_tape_${VERSION}.prg"
-cp -f "$TAPE_PRG_FILE" "$TAPE_PRG_VERSIONED"
-
-echo "==> Tape PRG assembled: $TAPE_PRG_FILE (copy: $TAPE_PRG_VERSIONED)"
+echo "==> Tape PRG assembled: $TAPE_PRG_FILE"
 
 # Generate C64 TAP cassette tape image
-TAPE_TAP_FILENAME="drean_nave_64_tape_${VERSION}.tap"
-TAPE_TAP_TARGET="bin/$TAPE_TAP_FILENAME"
+TAPE_TAP_TARGET="bin/drean_nave_64_tape.tap"
 
 if [ -f "tools/prg2tap.py" ]; then
+    rm -f "$TAPE_TAP_TARGET"
     python3 tools/prg2tap.py "$TAPE_PRG_FILE" "$TAPE_TAP_TARGET" "DREAN NAVE 64"
-    (cd bin && ln -sf "$TAPE_TAP_FILENAME" "drean_nave_64_tape.tap")
-    echo "==> Tape image created: $TAPE_TAP_TARGET (symlinked as bin/drean_nave_64_tape.tap)"
+    echo "==> Tape image created: $TAPE_TAP_TARGET"
 else
     echo "==> Note: tools/prg2tap.py not found. Skipping TAP creation."
 fi
 
 echo "==> Dual build complete! Generated deliverables:"
-echo "    - Disk: bin/drean_nave_64.prg, bin/$D64_FILENAME"
-echo "    - Tape: bin/drean_nave_64_tape.prg, bin/$TAPE_TAP_FILENAME"
+echo "    - Disk: bin/drean_nave_64_disk.prg, bin/drean_nave_64_disk.d64"
+echo "    - Tape: bin/drean_nave_64_tape.prg, bin/drean_nave_64_tape.tap"

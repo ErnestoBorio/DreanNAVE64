@@ -1,12 +1,12 @@
 ; ==============================================================================
 ; POWERUPS.ASM - Hardware Sprite Bonus Items (B, E, P) & Collision
 ; ==============================================================================
-; Target: Commodore 64 (50 Hz PAL)
+; Target: Commodore 64 (60 Hz NTSC)
 ; Assembler: ACME 6502 Assembler
 ;
 ; Manages:
 ; - Hardware multicolor sprite bonus items (B, E, P) moving independently
-;   from background starfield at smooth 50 FPS arcade speed:
+;   from background starfield at smooth 60 FPS arcade speed:
 ;   * 'B': Smart Bomb pickup (Sprite Block 209)
 ;   * 'E': Energy Recovery +1 HP pickup (Sprite Block 210)
 ;   * 'P': Evolution Phase Level-Up pickup (Sprite Block 211)
@@ -21,9 +21,9 @@ POWERUP_TYPE_B      = 1         ; Smart Bomb ('B')
 POWERUP_TYPE_E      = 2         ; Energy Recovery ('E')
 NUM_POWERUP_TYPES   = 3
 
-POWERUP_INITIAL_DELAY   = 150   ; 150 frames = 3.0 seconds at 50 Hz PAL
-POWERUP_SPAWN_INTERVAL  = 350   ; 350 frames = 7.0 seconds at 50 Hz PAL
-POWERUP_STAGE_DURATION  = 250   ; 250 frames = 5.0 seconds at 50 Hz PAL
+POWERUP_INITIAL_DELAY   = 180   ; 180 frames = 3.0 seconds at 60 Hz NTSC
+POWERUP_SPAWN_INTERVAL  = 420   ; 420 frames = 7.0 seconds at 60 Hz NTSC
+POWERUP_STAGE_DURATION  = 240   ; 240 frames = 4.0 seconds at 60 Hz NTSC (8-bit byte)
 BOMB_BOSS_DAMAGE        = 3     ; Smart Bomb deals 3 HP damage to bosses (~30% health)
 
 BONUS_BOUND_MIN_X       = 124   ; Lower boundary of top 2/3 of screen (24..324 range)
@@ -56,7 +56,7 @@ g_powerup_timer_lo:     !byte 0     ; Countdown timer low byte for natural spawn
 g_powerup_timer_hi:     !byte 0     ; Countdown timer high byte for natural spawn
 s_powerup_diff_lo:      !byte 0     ; Math scratch for collision testing
 s_powerup_diff_hi:      !byte 0     ; Math scratch for collision testing
-s_powerup_color_timer:  !byte 20    ; 20 frames = 0.4s at 50 Hz PAL
+s_powerup_color_timer:  !byte 24    ; 24 frames = 0.4s at 60 Hz NTSC
 s_powerup_color_idx:    !byte 0     ; Index in cycle (0..3 for P, 0..2 for B/E)
 s_powerup_current_color:!byte COLOR_PURPLE
 

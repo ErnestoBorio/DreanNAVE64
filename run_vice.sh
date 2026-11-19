@@ -3,23 +3,8 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-VERSION="v1.0"
-if [[ -f "$SCRIPT_DIR/VERSION" ]]; then
-    V_RAW=$(cat "$SCRIPT_DIR/VERSION" | tr -d '[:space:]')
-    if [[ -n "$V_RAW" ]]; then
-        if [[ "$V_RAW" == v* || "$V_RAW" == V* ]]; then
-            VERSION="$V_RAW"
-        else
-            VERSION="v$V_RAW"
-        fi
-    fi
-fi
-
-D64_PATH="$SCRIPT_DIR/bin/drean_nave_64_${VERSION}.d64"
-if [[ ! -f "$D64_PATH" && -f "$SCRIPT_DIR/bin/drean_nave_64.d64" ]]; then
-    D64_PATH="$SCRIPT_DIR/bin/drean_nave_64.d64"
-fi
-PRG_PATH="$SCRIPT_DIR/bin/drean_nave_64.prg"
+D64_PATH="$SCRIPT_DIR/bin/drean_nave_64_disk.d64"
+PRG_PATH="$SCRIPT_DIR/bin/drean_nave_64_disk.prg"
 
 NO_BUILD=0
 USE_TAPE=0
@@ -46,10 +31,7 @@ else
 fi
 
 if [[ "$USE_TAPE" -eq 1 ]]; then
-    TAPE_PATH="$SCRIPT_DIR/bin/drean_nave_64_tape_${VERSION}.tap"
-    if [[ ! -f "$TAPE_PATH" && -f "$SCRIPT_DIR/bin/drean_nave_64_tape.tap" ]]; then
-        TAPE_PATH="$SCRIPT_DIR/bin/drean_nave_64_tape.tap"
-    fi
+    TAPE_PATH="$SCRIPT_DIR/bin/drean_nave_64_tape.tap"
     if [[ ! -f "$TAPE_PATH" ]]; then
         TAPE_PATH="$SCRIPT_DIR/bin/drean_nave_64_tape.prg"
     fi
@@ -67,22 +49,22 @@ fi
 
 # 1. Check if user specified a custom VICE path in environment
 if [[ -n "$VICE_BIN" && -x "$VICE_BIN" ]]; then
-    EXEC_CMD=("$VICE_BIN" "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+    EXEC_CMD=("$VICE_BIN" -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
 elif [[ -n "$VICE_APP" && -d "$VICE_APP" ]]; then
-    EXEC_CMD=(open -a "$VICE_APP" --args "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+    EXEC_CMD=(open -a "$VICE_APP" --args -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
 fi
 
 # 2. Check for CLI executables in PATH and standard locations
 if [[ -z "$EXEC_CMD" ]]; then
     for bin in x64sc x64; do
         if command -v "$bin" >/dev/null 2>&1; then
-            EXEC_CMD=("$bin" "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+            EXEC_CMD=("$bin" -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
             break
         elif [[ -x "/opt/homebrew/bin/$bin" ]]; then
-            EXEC_CMD=("/opt/homebrew/bin/$bin" "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+            EXEC_CMD=("/opt/homebrew/bin/$bin" -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
             break
         elif [[ -x "/usr/local/bin/$bin" ]]; then
-            EXEC_CMD=("/usr/local/bin/$bin" "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+            EXEC_CMD=("/usr/local/bin/$bin" -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
             break
         fi
     done
@@ -102,7 +84,7 @@ if [[ -z "$EXEC_CMD" ]]; then
         "$HOME/Applications/VICE/x64.app" \
         "$HOME/Applications/x64.app"; do
         if [[ -d "$app" ]]; then
-            EXEC_CMD=(open -a "$app" --args "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+            EXEC_CMD=(open -a "$app" --args -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
             break
         fi
     done
@@ -112,7 +94,7 @@ fi
 if [[ -z "$EXEC_CMD" ]]; then
     for app_name in "x64sc" "VICE" "x64"; do
         if open -Ra "$app_name" 2>/dev/null; then
-            EXEC_CMD=(open -a "$app_name" --args "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+            EXEC_CMD=(open -a "$app_name" --args -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
             break
         fi
     done
