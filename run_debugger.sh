@@ -3,36 +3,42 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-D64_PATH="$SCRIPT_DIR/bin/drean_nave_64_disk.d64"
-PRG_PATH="$SCRIPT_DIR/bin/drean_nave_64_disk.prg"
-SYMBOLS_PATH="$SCRIPT_DIR/bin/vice_disk.lbl"
-if [[ ! -f "$SYMBOLS_PATH" ]]; then
-    SYMBOLS_PATH="$SCRIPT_DIR/bin/vice.lbl"
-fi
-
 NO_BUILD=0
+STANDARD="ntsc"                # Default to NTSC
+
 for arg in "$@"; do
     case "$arg" in
         --no-build|--skip-build|-n)
             NO_BUILD=1
             ;;
+        --pal|-pal|pal)
+            STANDARD="pal"
+            ;;
+        --ntsc|-ntsc|ntsc)
+            STANDARD="ntsc"
+            ;;
+        -h|--help)
+            echo "Usage: $0 [--pal | --ntsc] [--no-build]"
+            echo "  --pal, pal       Debug PAL D64 (50 Hz)"
+            echo "  --ntsc, ntsc     Debug NTSC D64 (60 Hz, default)"
+            echo "  --no-build, -n   Skip build step and launch existing files"
+            exit 0
+            ;;
     esac
 done
 
+D64_PATH="$SCRIPT_DIR/bin/dnave64_${STANDARD}.d64"
+SYMBOLS_PATH="$SCRIPT_DIR/bin/dnave64_${STANDARD}.lbl"
+
 if [[ "$NO_BUILD" -eq 1 ]]; then
-    echo "==> Skipping build (launching existing build without rebuilding)..."
-    if [[ ! -f "$D64_PATH" && ! -f "$PRG_PATH" ]]; then
-        echo "==> Note: No existing binary or disk image found. Running build.sh first..."
-        "$SCRIPT_DIR/build.sh"
+    echo "==> Skipping build (launching existing files)..."
+    if [[ ! -f "$D64_PATH" ]]; then
+        echo "==> Note: No existing D64 disk image found ($D64_PATH). Running build.sh --$STANDARD first..."
+        "$SCRIPT_DIR/build.sh" "--$STANDARD"
     fi
 else
-    echo "==> Compiling latest C64 binary and D64 disk image..."
-    "$SCRIPT_DIR/build.sh"
-fi
-
-TARGET_MEDIA="$D64_PATH"
-if [[ ! -f "$TARGET_MEDIA" ]]; then
-    TARGET_MEDIA="$PRG_PATH"
+    echo "==> Compiling latest C64 D64 disk image ($STANDARD)..."
+    "$SCRIPT_DIR/build.sh" "--$STANDARD"
 fi
 
 DEBUGGER_ARGS=()
@@ -40,11 +46,7 @@ if [[ -f "$SYMBOLS_PATH" ]]; then
     DEBUGGER_ARGS+=(-symbols "$SYMBOLS_PATH")
 fi
 
-if [[ "$TARGET_MEDIA" == *.d64 ]]; then
-    DEBUGGER_ARGS+=(-d64 "$TARGET_MEDIA" -autorundisk)
-else
-    DEBUGGER_ARGS+=(-prg "$TARGET_MEDIA")
-fi
+DEBUGGER_ARGS+=(-d64 "$D64_PATH" -autorundisk)
 
 # Locate Retro Debugger / C64 Debugger across environments
 DEBUGGER_APP="${DEBUGGER_APP:-${RETRO_DEBUGGER_APP:-}}"
@@ -96,7 +98,7 @@ fi
 
 # 4. Launch debugger
 if [[ -n "$DEBUGGER_APP" && -d "$DEBUGGER_APP" ]]; then
-    echo "==> Launching Retro Debugger with $TARGET_MEDIA..."
+    echo "==> Launching Retro Debugger with $D64_PATH..."
     DEBUGGER_EXE=""
     for exe_candidate in \
         "$DEBUGGER_APP/Contents/MacOS/Retro Debugger" \
@@ -109,7 +111,7 @@ if [[ -n "$DEBUGGER_APP" && -d "$DEBUGGER_APP" ]]; then
         fi
     done
 
-    # If already running, pass new disk/prg via -pass hot-reload
+    # If already running, pass new disk via -pass hot-reload
     APP_NAME="$(basename "$DEBUGGER_APP" .app)"
     if pgrep -f "$APP_NAME" >/dev/null 2>&1 && [[ -n "$DEBUGGER_EXE" ]]; then
         "$DEBUGGER_EXE" -pass "${DEBUGGER_ARGS[@]}" &
@@ -118,7 +120,7 @@ if [[ -n "$DEBUGGER_APP" && -d "$DEBUGGER_APP" ]]; then
         open -a "$DEBUGGER_APP" --args "${DEBUGGER_ARGS[@]}"
     fi
 elif [[ -n "$DEBUGGER_BIN" ]]; then
-    echo "==> Launching $DEBUGGER_BIN with $TARGET_MEDIA..."
+    echo "==> Launching $DEBUGGER_BIN with $D64_PATH..."
     "$DEBUGGER_BIN" "${DEBUGGER_ARGS[@]}"
 else
     echo "==> Error: Retro Debugger / C64 Debugger not found."

@@ -18,60 +18,103 @@ if [ -f "tools/build_title_bitmap.py" ] && [ -f "assets/DreanNAVE64.png" ]; then
     python3 tools/build_title_bitmap.py
 fi
 
-# ------------------------------------------------------------------------------
-# 1. DISK BUILD (with 1541 Disk I/O & High Scores Persistence)
-# ------------------------------------------------------------------------------
-echo "==> [1/2] Assembling Disk Version (bin/drean_nave_64_disk.prg)..."
-"$ACME_BIN" --cpu 6502 --labeldump bin/drean_nave_64_disk.vs --vicelabels bin/vice_disk.lbl src/main.asm
-cp -f bin/vice_disk.lbl bin/vice.lbl 2>/dev/null || true
-
-DISK_PRG_FILE="bin/drean_nave_64_disk.prg"
-echo "==> Disk PRG assembled: $DISK_PRG_FILE"
-
 # Find c1541 disk utility executable
 C1541_BIN="/opt/homebrew/bin/c1541"
 if [ ! -f "$C1541_BIN" ]; then
     C1541_BIN="c1541"
 fi
 
-# Build D64 disk image with game PRG (fresh factory state without saved highscores)
-DISK_D64_TARGET="bin/drean_nave_64_disk.d64"
-TMP_HISCORE="/tmp/nave_hiscores_sync.prg"
-
-rm -f "$TMP_HISCORE"
-
-if command -v "$C1541_BIN" >/dev/null 2>&1 || [ -x "$C1541_BIN" ]; then
-    echo "==> Creating fresh D64 disk image (resetting high scores to factory defaults): $DISK_D64_TARGET..."
-
-    rm -f "$DISK_D64_TARGET"
-    "$C1541_BIN" -format "drean nave 64,dn" d64 "$DISK_D64_TARGET" \
-                -write "$DISK_PRG_FILE" "drean nave 64" >/dev/null
-
-    echo "==> Disk image created: $DISK_D64_TARGET"
-else
-    echo "==> Note: c1541 utility not found. Skipping D64 creation."
+if ! command -v "$C1541_BIN" >/dev/null 2>&1 && [ ! -x "$C1541_BIN" ]; then
+    echo "==> Error: c1541 utility not found. Cannot create D64 disk images."
+    exit 1
 fi
 
-# ------------------------------------------------------------------------------
-# 2. TAPE BUILD (Cassette Tape Version - Zero Disk I/O, Session High Scores in RAM)
-# ------------------------------------------------------------------------------
-echo "==> [2/2] Assembling Tape Version (bin/drean_nave_64_tape.prg)..."
-"$ACME_BIN" --cpu 6502 -DTAPE_BUILD=1 --labeldump bin/drean_nave_64_tape.vs --vicelabels bin/vice_tape.lbl src/main.asm
+# Parse build arguments for video standard
+DO_PAL=0
+DO_NTSC=0
 
-TAPE_PRG_FILE="bin/drean_nave_64_tape.prg"
-echo "==> Tape PRG assembled: $TAPE_PRG_FILE"
+for arg in "$@"; do
+    case "$arg" in
+        --pal|-pal|pal)
+            DO_PAL=1
+            ;;
+        --ntsc|-ntsc|ntsc)
+            DO_NTSC=1
+            ;;
+        --all|-all|all|--both|both)
+            DO_PAL=1
+            DO_NTSC=1
+            ;;
+        -h|--help)
+            echo "Usage: $0 [--pal | --ntsc | --all]"
+            echo "  --pal, pal       Build PAL D64 edition (50 Hz)"
+            echo "  --ntsc, ntsc     Build NTSC D64 edition (60 Hz)"
+            echo "  --all, all       Build both PAL and NTSC D64 editions (default)"
+            exit 0
+            ;;
+    esac
+done
 
-# Generate C64 TAP cassette tape image
-TAPE_TAP_TARGET="bin/drean_nave_64_tape.tap"
-
-if [ -f "tools/prg2tap.py" ]; then
-    rm -f "$TAPE_TAP_TARGET"
-    python3 tools/prg2tap.py "$TAPE_PRG_FILE" "$TAPE_TAP_TARGET" "DREAN NAVE 64"
-    echo "==> Tape image created: $TAPE_TAP_TARGET"
-else
-    echo "==> Note: tools/prg2tap.py not found. Skipping TAP creation."
+# If no specific standard was requested, build both by default
+if [[ "$DO_PAL" -eq 0 && "$DO_NTSC" -eq 0 ]]; then
+    DO_PAL=1
+    DO_NTSC=1
 fi
 
-echo "==> Dual build complete! Generated deliverables:"
-echo "    - Disk: bin/drean_nave_64_disk.prg, bin/drean_nave_64_disk.d64"
-echo "    - Tape: bin/drean_nave_64_tape.prg, bin/drean_nave_64_tape.tap"
+build_standard() {
+    local STD="$1"        # "pal" or "ntsc"
+    local STD_UPPER="${(U)STD}"
+    local ACME_EXTRA_FLAGS=()
+
+    if [[ "$STD" == "ntsc" ]]; then
+        ACME_EXTRA_FLAGS=(-DNTSC_BUILD=1)
+    fi
+
+    echo ""
+    echo "=============================================================================="
+    echo "==> Building Drean NAVE 64 [$STD_UPPER Edition]..."
+    echo "=============================================================================="
+
+    local TEMP_PRG="bin/.tmp_dnave64_${STD}.prg"
+    local D64="bin/dnave64_${STD}.d64"
+    local VS="bin/dnave64_${STD}.vs"
+    local LBL="bin/dnave64_${STD}.lbl"
+    local DEFAULT_HISCORES_PRG="bin/.tmp_highscores_${STD}.prg"
+
+    # 1. Assembling Executable (format cbm includes 2-byte $0801 load address header)
+    echo "==> Assembling $STD_UPPER PRG..."
+    "$ACME_BIN" --cpu 6502 -f cbm "${ACME_EXTRA_FLAGS[@]}" --labeldump "$VS" --vicelabels "$LBL" -o "$TEMP_PRG" src/main.asm
+
+    # 2. Build D64 disk image with game PRG and default factory HIGHSCORES file
+    echo "==> Generating default factory high scores for $STD_UPPER..."
+    python3 tools/generate_default_highscores.py "$LBL" "$DEFAULT_HISCORES_PRG"
+
+    echo "==> Creating $STD_UPPER D64 disk image ($D64)..."
+    rm -f "$D64"
+    "$C1541_BIN" -format "dnave64,dn" d64 "$D64" \
+                -write "$TEMP_PRG" "dnave64" \
+                -write "$DEFAULT_HISCORES_PRG" "highscores" >/dev/null
+
+    # Clean up temporary PRG files so only .d64 remains as deliverable
+    rm -f "$TEMP_PRG" "$DEFAULT_HISCORES_PRG"
+    echo "==> $STD_UPPER Disk image created: $D64"
+}
+
+if [[ "$DO_PAL" -eq 1 ]]; then
+    build_standard "pal"
+fi
+
+if [[ "$DO_NTSC" -eq 1 ]]; then
+    build_standard "ntsc"
+fi
+
+echo ""
+echo "=============================================================================="
+echo "==> Build complete! Generated deliverables in bin/:"
+if [[ "$DO_PAL" -eq 1 ]]; then
+    echo "    - PAL (50 Hz):  bin/dnave64_pal.d64"
+fi
+if [[ "$DO_NTSC" -eq 1 ]]; then
+    echo "    - NTSC (60 Hz): bin/dnave64_ntsc.d64"
+fi
+echo "=============================================================================="

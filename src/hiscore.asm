@@ -105,13 +105,11 @@ hiscore_init:
 ;          Re-stamps updated high score onto title screen bitmap.
 ; ==============================================================================
 hiscore_boot_sync:
-!ifndef TAPE_BUILD {
     jsr hiscore_load
     bcc @sync_done
     ; If loading failed (file not found or error), create empty/default file on disk
     jsr hiscore_save
 @sync_done:
-}
     lda top10_scores_lo + 0
     sta g_high_score + 0
     lda top10_scores_hi + 0
@@ -451,15 +449,24 @@ hiscore_matrix_shifted:
 ; Initials Entry RAM Variables
 s_initials_buf:         !byte 95, 95, 95    ; 3 characters ('_' = 95)
 s_initials_pos:         !byte 0             ; 0..3 (current input slot)
-s_entry_blink:          !byte 25            ; Cursor blink timer
+!ifdef NTSC_BUILD {
+s_entry_blink:          !byte 30            ; Cursor blink timer (30 frames @ 60 Hz NTSC)
+} else {
+s_entry_blink:          !byte 25            ; Cursor blink timer (25 frames @ 50 Hz PAL)
+}
 s_entry_cursor_vis:     !byte 1             ; 1 = cursor visible (108), 0 = '_' (95)
 s_last_matrix_code:     !byte $ff           ; Debounce edge-trigger code ($FF = no key)
 s_key_is_shifted:       !byte 0             ; 1 = Shift active, 0 = unshifted
 s_insert_rank:          !byte 0             ; Target insertion index (0..9)
 s_shift_y_save:         !byte 0             ; Loop math scratch
 s_scan_temp_row:        !byte 0             ; Row scan scratch
-s_entry_timeout_lo:     !byte <500          ; Inactivity countdown (500 frames = 10.0s)
+!ifdef NTSC_BUILD {
+s_entry_timeout_lo:     !byte <600          ; Inactivity countdown (600 frames = 10.0s @ 60 Hz NTSC)
+s_entry_timeout_hi:     !byte >600
+} else {
+s_entry_timeout_lo:     !byte <500          ; Inactivity countdown (500 frames = 10.0s @ 50 Hz PAL)
 s_entry_timeout_hi:     !byte >500
+}
 
 ; ==============================================================================
 ; Subroutine: hiscore_check_qualify
@@ -504,11 +511,18 @@ hiscore_entry_init:
     lda #$ff
     sta s_last_matrix_code
 
-    ; 10.0-second inactivity timeout (600 frames @ 60 Hz NTSC)
-    lda #<600
+    ; 10.0-second inactivity timeout
+!ifdef NTSC_BUILD {
+    lda #<600                   ; 600 frames = 10.0s @ 60 Hz NTSC
     sta s_entry_timeout_lo
     lda #>600
     sta s_entry_timeout_hi
+} else {
+    lda #<500                   ; 500 frames = 10.0s @ 50 Hz PAL
+    sta s_entry_timeout_lo
+    lda #>500
+    sta s_entry_timeout_hi
+}
 
     lda #95                     ; '_'
     sta s_initials_buf + 0
@@ -709,10 +723,14 @@ hiscore_entry_update:
     ora s_entry_timeout_hi
     beq @commit_entry           ; 10s of inactivity: record current name and go to Top 10 screen
 
-    ; 2. Blink cursor (25 frames on, 25 frames off)
+    ; Blink cursor
     dec s_entry_blink
     bne @check_keys
+!ifdef NTSC_BUILD {
+    lda #30
+} else {
     lda #25
+}
     sta s_entry_blink
     lda s_entry_cursor_vis
     eor #$01
@@ -932,13 +950,10 @@ hiscore_insert_score:
     lda top10_scores_hi + 0
     sta g_high_score + 1
 
-    ; 5. Save updated Top 10 table to Drive 8 (disk builds only)
-!ifndef TAPE_BUILD {
+    ; 5. Save updated Top 10 table to Drive 8
     jsr hiscore_save
-}
     rts
 
-!ifndef TAPE_BUILD {
 ; ==============================================================================
 ; Top 10 High Scores Disk Persistence Subsystem (Drive 8)
 ; ==============================================================================
@@ -1163,6 +1178,5 @@ hiscore_save:
     jsr hiscore_finish_io
     sec                         ; Carry set = failed
     rts
-}
 
 

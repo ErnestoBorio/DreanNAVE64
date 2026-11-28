@@ -9,7 +9,12 @@
 ; ==============================================================================
 
 PLAYER_SPRITE_BLOCK = 192       ; Base sprite block in VIC-II RAM ($3000 / 64 = 192)
+
+!ifdef NTSC_BUILD {
 PLAYER_SPEED        = 2         ; Player movement speed (pixels per frame at 60 Hz NTSC: 120 px/s)
+} else {
+PLAYER_SPEED        = 3         ; Player movement speed (pixels per frame at 50 Hz PAL: 150 px/s)
+}
 
 ; ------------------------------------------------------------------------------
 ; Player Entity Data RAM Variables

@@ -163,8 +163,12 @@ state_ready_enter:
     cpx #6
     bne -
 
-    ; 3. Set 1.5-second countdown timer (90 frames @ 60 Hz NTSC)
-    lda #90
+    ; 3. Set 1.5-second countdown timer
+!ifdef NTSC_BUILD {
+    lda #90                     ; 90 frames @ 60 Hz NTSC
+} else {
+    lda #75                     ; 75 frames @ 50 Hz PAL
+}
     sta g_state_timer
 
     ; 4. Render player ship so it is visible during READY
@@ -248,8 +252,13 @@ state_playing_exit:
 ; State 3: STATE_DYING
 ; ==============================================================================
 state_dying_enter:
+!ifdef NTSC_BUILD {
     ; Set 3.0-second death explosion timer (180 frames @ 60 Hz NTSC)
     lda #180
+} else {
+    ; Set 3.0-second death explosion timer (150 frames @ 50 Hz PAL)
+    lda #150
+}
     sta g_state_timer
     rts
 

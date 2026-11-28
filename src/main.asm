@@ -1,15 +1,15 @@
 ; ==============================================================================
 ; MAIN.ASM - Drean NAVE 64 Main Entry Point & Core Frame Loop
 ; ==============================================================================
-; Target: Commodore 64 (60 Hz NTSC)
+; Target: Commodore 64 (PAL 50 Hz / NTSC 60 Hz)
 ; Assembler: ACME 6502 Assembler
-; Output: bin/drean_nave_64_disk.prg (or bin/drean_nave_64_tape.prg)
+; Output: bin/dnave64_pal.d64 or bin/dnave64_ntsc.d64
 ; ==============================================================================
 
-!ifdef TAPE_BUILD {
-    !to "bin/drean_nave_64_tape.prg", cbm
+!ifdef NTSC_BUILD {
+FPS_RATE            = 60        ; 60 frames/sec (60 Hz NTSC)
 } else {
-    !to "bin/drean_nave_64_disk.prg", cbm
+FPS_RATE            = 50        ; 50 frames/sec (50 Hz PAL)
 }
 
 * = $0801
@@ -324,7 +324,7 @@ game_timer_init:
 game_timer_update:
     inc g_game_time_frames
     lda g_game_time_frames
-    cmp #60                     ; 60 frames = 1 second in NTSC (60 Hz)
+    cmp #FPS_RATE               ; Frames per second (50 in PAL, 60 in NTSC)
     bne @timer_done
     lda #0
     sta g_game_time_frames

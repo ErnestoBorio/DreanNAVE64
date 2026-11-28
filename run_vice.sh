@@ -3,68 +3,71 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-D64_PATH="$SCRIPT_DIR/bin/drean_nave_64_disk.d64"
-PRG_PATH="$SCRIPT_DIR/bin/drean_nave_64_disk.prg"
-
 NO_BUILD=0
-USE_TAPE=0
+STANDARD="ntsc"                # Default to NTSC
+
 for arg in "$@"; do
     case "$arg" in
         --no-build|--skip-build|-n)
             NO_BUILD=1
             ;;
-        --tape|-t)
-            USE_TAPE=1
+        --pal|-pal|pal)
+            STANDARD="pal"
+            ;;
+        --ntsc|-ntsc|ntsc)
+            STANDARD="ntsc"
+            ;;
+        -h|--help)
+            echo "Usage: $0 [--pal | --ntsc] [--no-build]"
+            echo "  --pal, pal       Launch PAL D64 in VICE (50 Hz)"
+            echo "  --ntsc, ntsc     Launch NTSC D64 in VICE (60 Hz, default)"
+            echo "  --no-build, -n   Skip build step and launch existing files"
+            exit 0
             ;;
     esac
 done
 
-if [[ "$NO_BUILD" -eq 1 ]]; then
-    echo "==> Skipping build (launching existing build without rebuilding)..."
-    if [[ ! -f "$D64_PATH" && ! -f "$PRG_PATH" ]]; then
-        echo "==> Note: No existing binary or disk image found. Running build.sh first..."
-        "$SCRIPT_DIR/build.sh"
-    fi
+STD_UPPER="${(U)STANDARD}"
+if [[ "$STANDARD" == "pal" ]]; then
+    VICE_STD_FLAG="-pal"
 else
-    echo "==> Compiling latest C64 binaries and images..."
-    "$SCRIPT_DIR/build.sh"
+    VICE_STD_FLAG="-ntsc"
 fi
 
-if [[ "$USE_TAPE" -eq 1 ]]; then
-    TAPE_PATH="$SCRIPT_DIR/bin/drean_nave_64_tape.tap"
-    if [[ ! -f "$TAPE_PATH" ]]; then
-        TAPE_PATH="$SCRIPT_DIR/bin/drean_nave_64_tape.prg"
+D64_PATH="$SCRIPT_DIR/bin/dnave64_${STANDARD}.d64"
+
+if [[ "$NO_BUILD" -eq 1 ]]; then
+    echo "==> Skipping build (launching existing $STD_UPPER build)..."
+    if [[ ! -f "$D64_PATH" ]]; then
+        echo "==> Note: No existing D64 disk image found ($D64_PATH). Running build.sh --$STANDARD first..."
+        "$SCRIPT_DIR/build.sh" "--$STANDARD"
     fi
-    TARGET_MEDIA="$TAPE_PATH"
-    DISK_ARGS=(-drive8type 0)
-    MEDIA_LABEL="Tape ($TARGET_MEDIA, Drive 8 disconnected)"
 else
-    TARGET_MEDIA="$D64_PATH"
-    if [[ ! -f "$TARGET_MEDIA" ]]; then
-        TARGET_MEDIA="$PRG_PATH"
-    fi
-    DISK_ARGS=(-drive8type 1541 -drive8truedrive -attach8rw)
-    MEDIA_LABEL="Drive 8 ($TARGET_MEDIA)"
+    echo "==> Compiling latest $STD_UPPER C64 D64 disk image..."
+    "$SCRIPT_DIR/build.sh" "--$STANDARD"
 fi
+
+DISK_ARGS=(-8 "$D64_PATH" -autostart "$D64_PATH:dnave64")
+MEDIA_LABEL="Drive 8 ($D64_PATH)"
 
 # 1. Check if user specified a custom VICE path in environment
 if [[ -n "$VICE_BIN" && -x "$VICE_BIN" ]]; then
-    EXEC_CMD=("$VICE_BIN" -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+    EXEC_CMD=("$VICE_BIN" "$VICE_STD_FLAG" -sound -sounddev coreaudio "${DISK_ARGS[@]}")
 elif [[ -n "$VICE_APP" && -d "$VICE_APP" ]]; then
-    EXEC_CMD=(open -a "$VICE_APP" --args -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+    EXEC_CMD=(open -a "$VICE_APP" --args "$VICE_STD_FLAG" -sound -sounddev coreaudio "${DISK_ARGS[@]}")
 fi
 
 # 2. Check for CLI executables in PATH and standard locations
 if [[ -z "$EXEC_CMD" ]]; then
     for bin in x64sc x64; do
         if command -v "$bin" >/dev/null 2>&1; then
-            EXEC_CMD=("$bin" -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+            EXEC_CMD=("$bin" "$VICE_STD_FLAG" -sound -sounddev coreaudio "${DISK_ARGS[@]}")
             break
         elif [[ -x "/opt/homebrew/bin/$bin" ]]; then
-            EXEC_CMD=("/opt/homebrew/bin/$bin" -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+            EXEC_CMD=("/opt/homebrew/bin/$bin" "$VICE_STD_FLAG" -sound -sounddev coreaudio "${DISK_ARGS[@]}")
             break
         elif [[ -x "/usr/local/bin/$bin" ]]; then
-            EXEC_CMD=("/usr/local/bin/$bin" -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+            EXEC_CMD=("/usr/local/bin/$bin" "$VICE_STD_FLAG" -sound -sounddev coreaudio "${DISK_ARGS[@]}")
             break
         fi
     done
@@ -84,7 +87,7 @@ if [[ -z "$EXEC_CMD" ]]; then
         "$HOME/Applications/VICE/x64.app" \
         "$HOME/Applications/x64.app"; do
         if [[ -d "$app" ]]; then
-            EXEC_CMD=(open -a "$app" --args -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+            EXEC_CMD=(open -a "$app" --args "$VICE_STD_FLAG" -sound -sounddev coreaudio "${DISK_ARGS[@]}")
             break
         fi
     done
@@ -92,26 +95,25 @@ fi
 
 # 4. Check LaunchServices for registered app names
 if [[ -z "$EXEC_CMD" ]]; then
-    for app_name in "x64sc" "VICE" "x64"; do
-        if open -Ra "$app_name" 2>/dev/null; then
-            EXEC_CMD=(open -a "$app_name" --args -ntsc -sound -sounddev coreaudio "${DISK_ARGS[@]}" "$TARGET_MEDIA")
+    for name in x64sc x64 VICE; do
+        if osascript -e "id of application \"$name\"" >/dev/null 2>&1; then
+            EXEC_CMD=(open -a "$name" --args "$VICE_STD_FLAG" -sound -sounddev coreaudio "${DISK_ARGS[@]}")
             break
         fi
     done
 fi
 
-# 5. Run emulator or report missing binary
-if [[ -n "$EXEC_CMD" ]]; then
-    echo "==> Launching VICE with $MEDIA_LABEL..."
-    "${EXEC_CMD[@]}"
-else
-    echo "==> Error: VICE emulator executable not found."
+if [[ -z "$EXEC_CMD" ]]; then
+    echo "==> Error: VICE emulator (x64sc, x64, or VICE.app) not found."
     echo ""
-    echo "To run this script, please install VICE:"
-    echo "  - Via Homebrew: brew install vice"
-    echo "  - Or download the macOS bundle from https://sourceforge.net/projects/vice-emu/ and copy to /Applications"
+    echo "Please install VICE via Homebrew or manually:"
+    echo "  brew install --cask vice"
     echo ""
-    echo "Alternatively, you can export VICE_BIN or VICE_APP to point to your installation."
+    echo "Or specify the path directly:"
+    echo "  export VICE_BIN=\"/path/to/x64sc\""
+    echo "  export VICE_APP=\"/path/to/VICE.app\""
     exit 1
 fi
 
+echo "==> Launching VICE ($STD_UPPER) with $MEDIA_LABEL..."
+"${EXEC_CMD[@]}"

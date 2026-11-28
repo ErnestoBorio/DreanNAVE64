@@ -25,8 +25,13 @@ s_prompt_state:     !byte 0     ; Current color byte of prompt ($10 = visible, $
 s_hiscore_row:      !byte 0     ; Dynamic cursor row for stamping high score digits
 s_digit_idx:        !byte 0     ; Digit buffer index during high score stamping
 s_attract_screen:   !byte 0     ; 0 = Title Bitmap screen, 1 = Top 10 Directory screen
+!ifdef NTSC_BUILD {
 s_attract_timer_lo: !byte <600  ; Attract mode alternation countdown (600 frames = 10.0s @ 60 Hz NTSC)
 s_attract_timer_hi: !byte >600
+} else {
+s_attract_timer_lo: !byte <500  ; Attract mode alternation countdown (500 frames = 10.0s @ 50 Hz PAL)
+s_attract_timer_hi: !byte >500
+}
 g_title_show_hiscore_first: !byte 0 ; 1 = jump directly to Top 10 Directory screen
 
 ; ------------------------------------------------------------------------------
@@ -331,7 +336,11 @@ title_update:
 
     ; Mode 0: Title Bitmap Screen -> Blink "PRESS FIRE TO START" prompt
     lda g_game_time_frames
-    cmp #25
+!ifdef NTSC_BUILD {
+    cmp #30                     ; 30 frames (half-second @ 60 Hz NTSC)
+} else {
+    cmp #25                     ; 25 frames (half-second @ 50 Hz PAL)
+}
     bcc @show_prompt
     lda #$00                    ; Black on Black ($00) -> Hidden
     beq @apply_color
@@ -441,8 +450,15 @@ title_exit:
 ; Purpose: Resets 10.0-second attract alternation timer (600 frames @ 60 Hz NTSC).
 ; ==============================================================================
 title_reset_attract_timer:
+!ifdef NTSC_BUILD {
     lda #<600                   ; 600 frames = 10.0s @ 60 Hz NTSC
     sta s_attract_timer_lo
     lda #>600
     sta s_attract_timer_hi
+} else {
+    lda #<500                   ; 500 frames = 10.0s @ 50 Hz PAL
+    sta s_attract_timer_lo
+    lda #>500
+    sta s_attract_timer_hi
+}
     rts

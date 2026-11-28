@@ -2,9 +2,9 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"label": "Build & Run Debugger",
+			"label": "Build NTSC (Default)",
 			"type": "shell",
-			"command": "${workspaceFolder}/run_debugger.sh",
+			"command": "${workspaceFolder}/build.sh --ntsc",
 			"group": {
 				"kind": "build",
 				"isDefault": true
@@ -18,9 +18,10 @@
 			"problemMatcher": []
 		},
 		{
-			"label": "Build PRG Only",
+			"label": "Build PAL",
 			"type": "shell",
-			"command": "${workspaceFolder}/build.sh",
+			"command": "${workspaceFolder}/build.sh --pal",
+			"group": "build",
 			"presentation": {
 				"echo": true,
 				"reveal": "always",
@@ -30,9 +31,10 @@
 			"problemMatcher": []
 		},
 		{
-			"label": "Build & Run VICE",
+			"label": "Build All (PAL & NTSC)",
 			"type": "shell",
-			"command": "${workspaceFolder}/run_vice.sh",
+			"command": "${workspaceFolder}/build.sh --all",
+			"group": "build",
 			"presentation": {
 				"echo": true,
 				"reveal": "always",
@@ -42,9 +44,9 @@
 			"problemMatcher": []
 		},
 		{
-			"label": "Launch VICE (No Build)",
+			"label": "Run VICE (NTSC)",
 			"type": "shell",
-			"command": "${workspaceFolder}/run_vice.sh --no-build",
+			"command": "${workspaceFolder}/run_vice.sh --ntsc",
 			"presentation": {
 				"echo": true,
 				"reveal": "always",
@@ -54,9 +56,33 @@
 			"problemMatcher": []
 		},
 		{
-			"label": "Launch VICE Tape",
+			"label": "Run VICE (PAL)",
 			"type": "shell",
-			"command": "${workspaceFolder}/run_vice.sh --tape",
+			"command": "${workspaceFolder}/run_vice.sh --pal",
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Debugger (NTSC)",
+			"type": "shell",
+			"command": "${workspaceFolder}/run_debugger.sh --ntsc",
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Debugger (PAL)",
+			"type": "shell",
+			"command": "${workspaceFolder}/run_debugger.sh --pal",
 			"presentation": {
 				"echo": true,
 				"reveal": "always",

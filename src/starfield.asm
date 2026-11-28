@@ -204,6 +204,7 @@ starfield_init:
 ;          by 1 column to the left (< 4,400 cycles).
 ; ==============================================================================
 starfield_update:
+!ifdef NTSC_BUILD {
     ; Steady smooth speed: 1 pixel every frame (60 pixels/sec at 60 Hz NTSC)
     lda g_starfield_fine_x
     sec
@@ -213,6 +214,17 @@ starfield_update:
     cmp #7                      ; Wrapped past 0 to 7?
     beq @do_coarse_shift
     rts
+} else {
+    ; Steady smooth speed: 2 pixels every frame (100 pixels/sec at 50 Hz PAL)
+    lda g_starfield_fine_x
+    sec
+    sbc #2
+    and #$07
+    sta g_starfield_fine_x
+    cmp #6                      ; Wrapped past 0? (fine_x 6..7 indicates wrap with step 2)
+    bcs @do_coarse_shift
+    rts
+}
 
 @do_coarse_shift:
     ldx #1

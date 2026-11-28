@@ -3,11 +3,10 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-D64_TARGET="$SCRIPT_DIR/bin/drean_nave_64_disk.d64"
-TMP_HISCORE="/tmp/nave_hiscores_sync.prg"
-
-# Clean up any temporary hiscores file
-rm -f "$TMP_HISCORE"
+D64_TARGETS=(
+    "$SCRIPT_DIR/bin/dnave64_ntsc.d64"
+    "$SCRIPT_DIR/bin/dnave64_pal.d64"
+)
 
 # Find c1541 executable
 C1541_BIN="/opt/homebrew/bin/c1541"
@@ -20,15 +19,18 @@ if ! command -v "$C1541_BIN" >/dev/null 2>&1 && [ ! -x "$C1541_BIN" ]; then
     exit 1
 fi
 
-if [ ! -f "$D64_TARGET" ]; then
-    echo "==> Note: $D64_TARGET not found. Nothing to delete."
+DELETED_ANY=0
+for D64_TARGET in "${D64_TARGETS[@]}"; do
+    if [ -f "$D64_TARGET" ]; then
+        echo "==> Resetting/deleting highscores on $D64_TARGET..."
+        "$C1541_BIN" -attach "$D64_TARGET" -delete "highscores" >/dev/null 2>&1 || true
+        DELETED_ANY=1
+    fi
+done
+
+if [[ "$DELETED_ANY" -eq 0 ]]; then
+    echo "==> Note: No D64 disk images found. Nothing to delete."
     exit 0
 fi
 
-echo "==> Deleting highscores from $D64_TARGET..."
-"$C1541_BIN" -attach "$D64_TARGET" -delete "highscores" >/dev/null 2>&1 || true
-
-echo "==> Updated directory of $D64_TARGET:"
-"$C1541_BIN" -attach "$D64_TARGET" -list
 echo "==> Done. On next launch, high scores will reset to factory defaults."
-

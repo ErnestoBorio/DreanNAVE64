@@ -11,7 +11,9 @@
 ## Features
 
 * **Authentic Arcade TATE Mode**: Designed for vertical (90° rotated) arcade play with dedicated controls and screen layout.
-* **60 Hz NTSC Arcade Engine**: Running at a locked 60 frames per second with raster-synchronized vertical blank execution.
+* **Dual Video Standard Engine (PAL 50 Hz & NTSC 60 Hz)**:
+  * Fully calibrated for both European/South American PAL (50 Hz) and American/Japanese NTSC (60 Hz) Commodore 64 systems.
+  * Independent tuning of movement speeds, starfield scroll cadence, weapon/enemy velocities, wave spawns, and SID music tempo for locked raster frame synchronization on each standard.
 * **Dual Raster Split & Fine-Scrolling**:
   * Static HUD on Character Row 0 (Status line, Score, Energy gauge, Timer).
   * Raster interrupt split right after scanline 58/59.
@@ -36,9 +38,10 @@
   * Displays Top 10 pilot scores formatted as a Commodore 64 disk directory listing (`609 BLOCKS FREE.`, `READY.`, blinking block cursor).
   * Interactive 3-letter pilot initials entry with full keyboard support.
   * Auto-persists to **Device 8** disk image (`HIGHSCORES`).
-* **Automated Dual Build Workflow (Disk & Tape Deliverables)**:
-  * **Disk Edition** (`.d64` and `.prg`): Formats and builds `bin/drean_nave_64_disk.d64` containing the game binary (`bin/drean_nave_64_disk.prg`) and high scores disk persistence subsystem.
-  * **Cassette Tape Edition** (`.tap` and `.prg`): Generates `bin/drean_nave_64_tape.tap` and `bin/drean_nave_64_tape.prg`. Zero Drive 8 / disk I/O calls for 100% hardware compatibility on standalone C64 setups with a Datassette or modern tape emulators (Tapuino, Tapecart); active session Top 10 high scores remain fully functional in RAM.
+* **Dual Video Standard D64 Images**:
+  * **PAL (50 Hz)** and **NTSC (60 Hz)** D64 disk images with calibrated frame rates and SID timers.
+  * Every `.d64` ships pre-formatted containing the game binary (`dnave64`) and a default factory `highscores` file.
+  * Safe disk I/O routines: automatically syncs high scores with Drive 8 upon launch and pilot initials entry.
 
 ---
 
@@ -81,53 +84,54 @@
 
 ### Quick Build
 
-To produce both Disk (`.prg`, `.d64`) and Tape (`.prg`, `.tap`) builds:
+To build both PAL and NTSC deliverables (both Disk and Tape editions):
 
 ```bash
 ./build.sh
 ```
 
+Or build a specific video standard using command-line flags:
+
+```bash
+./build.sh --pal     # Build PAL edition only (50 Hz)
+./build.sh --ntsc    # Build NTSC edition only (60 Hz)
+./build.sh --all     # Build both PAL and NTSC editions
+```
+
 Build outputs generated in `bin/`:
-* **Disk Edition**:
-  * `bin/drean_nave_64_disk.prg`: Disk executable with Drive 8 high score persistence.
-  * `bin/drean_nave_64_disk.d64`: Standard 1541 disk image.
-  * `bin/vice_disk.lbl` / `bin/drean_nave_64_disk.vs`: VICE and Retro Debugger symbols for the disk build.
-* **Cassette Tape Edition**:
-  * `bin/drean_nave_64_tape.prg`: Standalone executable with zero disk IEC calls (RAM session high scores).
-  * `bin/drean_nave_64_tape.tap`: Standard C64 KERNAL TAP cassette image ready for real tape recording or Datassette emulators.
-  * `bin/vice_tape.lbl` / `bin/drean_nave_64_tape.vs`: VICE symbols for the tape build.
+* **PAL Edition (50 Hz)**:
+  * `bin/dnave64_pal.d64`: 1541 disk image containing `dnave64` and default factory `highscores`.
+* **NTSC Edition (60 Hz)**:
+  * `bin/dnave64_ntsc.d64`: 1541 disk image containing `dnave64` and default factory `highscores`.
 
 ### Launching Emulators
 
-* **VICE (Disk Edition - Rebuild & Reset High Scores)**:
+* **VICE (NTSC Mode - Default)**:
   ```bash
-  ./run_vice.sh
+  ./run_vice.sh             # Launch NTSC D64 in VICE
   ```
-  Rebuilds the project (resetting high scores to factory defaults) and launches `x64sc` in NTSC mode with Drive 8 attached in read/write mode.
 
-* **VICE (Disk Edition - Preserve High Scores / No Build)**:
+* **VICE (PAL Mode)**:
+  ```bash
+  ./run_vice.sh --pal       # Launch PAL D64 in VICE (50 Hz)
+  ```
+
+* **VICE (Preserve High Scores / No Build)**:
   ```bash
   ./run_vice.sh --no-build
   ```
-  Launches VICE in NTSC mode using the existing D64 image without rebuilding, preserving saved high scores across play sessions.
-
-* **VICE (Tape Edition - Drive 8 Disconnected)**:
-  ```bash
-  ./run_vice.sh --tape
-  ```
-  Launches VICE with Drive 8 disconnected and loads the cassette TAP image directly.
 
 * **Retro Debugger**:
   ```bash
-  ./run_debugger.sh
+  ./run_debugger.sh         # NTSC mode (default)
+  ./run_debugger.sh --pal   # PAL mode
   ```
-  Launches C64 Retro Debugger with `-d64`, `-autorundisk`, and debug symbols loaded (also supports `--no-build`).
 
 * **Reset High Scores**:
   ```bash
   ./delete_hiscores.sh
   ```
-  Removes the `highscores` file from `bin/drean_nave_64_disk.d64`. Next time the game launches, it will re-initialize to factory default scores. (Note: Running `./build.sh` also resets high scores to factory defaults).
+  Removes the `highscores` file from all generated D64 disk images. Next time the game launches, it will re-initialize to factory default scores.
 
 ### VS Code Integration
 

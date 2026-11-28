@@ -409,14 +409,21 @@ collisions_check_player:
     dec g_player_hp
     beq @player_destroyed
 
-    ; Check if HP dropped to 1: trigger 10-second clutch relief (600 frames @ 60 Hz NTSC)
+    ; Check if HP dropped to 1: trigger 10-second clutch relief
     lda g_player_hp
     cmp #1
     bne +
-    lda #<600
+!ifdef NTSC_BUILD {
+    lda #<600                   ; 600 frames = 10.0s @ 60 Hz NTSC
     sta g_clutch_timer_lo
     lda #>600
     sta g_clutch_timer_hi
+} else {
+    lda #<500                   ; 500 frames = 10.0s @ 50 Hz PAL
+    sta g_clutch_timer_lo
+    lda #>500
+    sta g_clutch_timer_hi
+}
 +   rts
 
 @player_destroyed:

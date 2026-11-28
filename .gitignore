@@ -15,5 +15,6 @@ tools/*
 !tools/build_title_bitmap.py
 !tools/blank_disk.d64
 !tools/prg2tap.py
+!tools/generate_default_highscores.py
 # IDE / editor settings
 .vscode/settings.json

@@ -60,7 +60,9 @@ sound_init:
     sta sfx_v3_priority
     sta sfx_v3_pitch_lo
     sta sfx_v3_pitch_hi
+!ifdef NTSC_BUILD {
     sta s_ntsc_music_counter
+}
 
     ; Set Master Volume to Maximum (15) with no filter routing
     lda #$0f
@@ -689,11 +691,13 @@ sound_update:
     lda g_music_playing
     beq @update_sfx_channels
 
+!ifdef NTSC_BUILD {
     ; NTSC tempo tuning: skip 1 frame out of 8 (52.5 Hz cadence, ~12.5% reduction)
     inc s_ntsc_music_counter
     lda s_ntsc_music_counter
     and #$07
     beq @sound_update_exit
+}
 
 @do_play_music:
     ; Preserve Zero Page $FA..$FF and restore SID persistent ZP ($FD..$FF)
@@ -1521,7 +1525,9 @@ sfx_v3_pitch_lo:    !byte 0
 sfx_v3_pitch_hi:    !byte 0
 
 g_music_playing:        !byte 0
+!ifdef NTSC_BUILD {
 s_ntsc_music_counter:   !byte 0
+}
 s_sid_zp_fd:            !byte 0
 s_sid_zp_fe:        !byte 0
 s_sid_zp_ff:        !byte 0
