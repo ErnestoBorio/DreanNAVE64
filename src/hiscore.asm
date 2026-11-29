@@ -446,6 +446,8 @@ hiscore_matrix_shifted:
     ; Col 7 ($7F): Shift+1 = '!'(33), '←'(98), CTRL, Shift+2 = '"'(34), SPACE, C=, 'Q', RUN/STOP
     !byte  33,  98,   0,  34,  32,   0,  81,   0
 
+CHAR_DIAMOND        = 99        ; Diamond card suit ($63) in custom charset
+
 ; Initials Entry RAM Variables
 s_initials_buf:         !byte 95, 95, 95    ; 3 characters ('_' = 95)
 s_initials_pos:         !byte 0             ; 0..3 (current input slot)
@@ -831,16 +833,22 @@ hiscore_entry_update:
     cpx #3
     bne @check_loop
 
-    ; If Y == 0, name is empty or only spaces: do not record in Top 10!
+    ; If Y == 0, name is empty or only spaces: save as three diamond characters (the card suit)
     cpy #0
     bne @valid_name
 
-    ; Blank name or only spaces: abort and go to title without recording
-    lda #0
-    sta g_title_show_hiscore_first
-    jmp @skip_insert
+    ; Blank name or only spaces: default initials to three diamond characters
+    lda #CHAR_DIAMOND
+    sta s_initials_buf + 0
+    sta s_initials_buf + 1
+    sta s_initials_buf + 2
 
 @valid_name:
+    ; Render committed initials (removes blinking cursor)
+    lda #3
+    sta s_initials_pos
+    jsr hiscore_render_initials_slots
+
     ; Stop victory/game over anthem music before saving to prevent sustained audio drone during disk I/O
     jsr sound_init
 
@@ -855,7 +863,6 @@ hiscore_entry_update:
     lda #1
     sta g_title_show_hiscore_first
 
-@skip_insert:
     ; Erase game over screen elements
     jsr hud_clear_game_over
 

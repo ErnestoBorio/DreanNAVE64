@@ -87,6 +87,8 @@ weapons_fire:
     ; Activate missile
     lda #1
     sta g_missile_active
+    lda #0
+    sta s_bonus_hit_active
 
     ; Position missile at ship nose with randomized offset: 8 + (rand & 15) -> 8..23 pixels
     jsr starfield_rand

@@ -5,11 +5,16 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 NO_BUILD=0
 STANDARD="ntsc"                # Default to NTSC
+USE_PRG=0
+BUILD_FLAGS=()
 
 for arg in "$@"; do
     case "$arg" in
         --no-build|--skip-build|-n)
             NO_BUILD=1
+            ;;
+        --prg|-prg|-p)
+            USE_PRG=1
             ;;
         --pal|-pal|pal)
             STANDARD="pal"
@@ -17,10 +22,15 @@ for arg in "$@"; do
         --ntsc|-ntsc|ntsc)
             STANDARD="ntsc"
             ;;
+        -debug|--debug|debug)
+            BUILD_FLAGS+=("-debug")
+            ;;
         -h|--help)
-            echo "Usage: $0 [--pal | --ntsc] [--no-build]"
-            echo "  --pal, pal       Launch PAL D64 in VICE (50 Hz)"
-            echo "  --ntsc, ntsc     Launch NTSC D64 in VICE (60 Hz, default)"
+            echo "Usage: $0 [--pal | --ntsc] [--prg] [-debug] [--no-build]"
+            echo "  --pal, pal       Launch PAL in VICE (50 Hz)"
+            echo "  --ntsc, ntsc     Launch NTSC in VICE (60 Hz, default)"
+            echo "  --prg, -prg      Launch standalone PRG directly (without disk)"
+            echo "  -debug, --debug  Compile & launch in debug mode (God mode + DEBUG HUD)"
             echo "  --no-build, -n   Skip build step and launch existing files"
             exit 0
             ;;
@@ -35,20 +45,29 @@ else
 fi
 
 D64_PATH="$SCRIPT_DIR/bin/dnave64_${STANDARD}.d64"
+PRG_PATH="$SCRIPT_DIR/bin/dnave64_${STANDARD}.prg"
 
 if [[ "$NO_BUILD" -eq 1 ]]; then
     echo "==> Skipping build (launching existing $STD_UPPER build)..."
-    if [[ ! -f "$D64_PATH" ]]; then
-        echo "==> Note: No existing D64 disk image found ($D64_PATH). Running build.sh --$STANDARD first..."
-        "$SCRIPT_DIR/build.sh" "--$STANDARD"
+    if [[ "$USE_PRG" -eq 1 && ! -f "$PRG_PATH" ]]; then
+        echo "==> Note: No existing PRG found ($PRG_PATH). Running build.sh --$STANDARD first..."
+        "$SCRIPT_DIR/build.sh" "--$STANDARD" "${BUILD_FLAGS[@]}"
+    elif [[ "$USE_PRG" -eq 0 && ! -f "$D64_PATH" ]]; then
+        echo "==> Note: No existing D64 found ($D64_PATH). Running build.sh --$STANDARD first..."
+        "$SCRIPT_DIR/build.sh" "--$STANDARD" "${BUILD_FLAGS[@]}"
     fi
 else
-    echo "==> Compiling latest $STD_UPPER C64 D64 disk image..."
-    "$SCRIPT_DIR/build.sh" "--$STANDARD"
+    echo "==> Compiling latest $STD_UPPER C64 binaries and disk image..."
+    "$SCRIPT_DIR/build.sh" "--$STANDARD" "${BUILD_FLAGS[@]}"
 fi
 
-DISK_ARGS=(-8 "$D64_PATH" -autostart "$D64_PATH:dnave64")
-MEDIA_LABEL="Drive 8 ($D64_PATH)"
+if [[ "$USE_PRG" -eq 1 ]]; then
+    DISK_ARGS=(-autostart "$PRG_PATH")
+    MEDIA_LABEL="PRG ($PRG_PATH)"
+else
+    DISK_ARGS=(-8 "$D64_PATH" -autostart "$D64_PATH:dnave64")
+    MEDIA_LABEL="Drive 8 ($D64_PATH)"
+fi
 
 # 1. Check if user specified a custom VICE path in environment
 if [[ -n "$VICE_BIN" && -x "$VICE_BIN" ]]; then

@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 NO_BUILD=0
 STANDARD="ntsc"                # Default to NTSC
+BUILD_FLAGS=()
 
 for arg in "$@"; do
     case "$arg" in
@@ -17,10 +18,14 @@ for arg in "$@"; do
         --ntsc|-ntsc|ntsc)
             STANDARD="ntsc"
             ;;
+        -debug|--debug|debug)
+            BUILD_FLAGS+=("-debug")
+            ;;
         -h|--help)
-            echo "Usage: $0 [--pal | --ntsc] [--no-build]"
+            echo "Usage: $0 [--pal | --ntsc] [-debug] [--no-build]"
             echo "  --pal, pal       Debug PAL D64 (50 Hz)"
             echo "  --ntsc, ntsc     Debug NTSC D64 (60 Hz, default)"
+            echo "  -debug, --debug  Compile with -debug (God mode + DEBUG HUD)"
             echo "  --no-build, -n   Skip build step and launch existing files"
             exit 0
             ;;
@@ -34,11 +39,11 @@ if [[ "$NO_BUILD" -eq 1 ]]; then
     echo "==> Skipping build (launching existing files)..."
     if [[ ! -f "$D64_PATH" ]]; then
         echo "==> Note: No existing D64 disk image found ($D64_PATH). Running build.sh --$STANDARD first..."
-        "$SCRIPT_DIR/build.sh" "--$STANDARD"
+        "$SCRIPT_DIR/build.sh" "--$STANDARD" "${BUILD_FLAGS[@]}"
     fi
 else
     echo "==> Compiling latest C64 D64 disk image ($STANDARD)..."
-    "$SCRIPT_DIR/build.sh" "--$STANDARD"
+    "$SCRIPT_DIR/build.sh" "--$STANDARD" "${BUILD_FLAGS[@]}"
 fi
 
 DEBUGGER_ARGS=()

@@ -153,7 +153,15 @@ KEY_CODE_RSHIFT     = $34       ; 52: Right Shift (Fire)
 ; ------------------------------------------------------------------------------
 MAX_ENEMIES         = 12        ; 12 free-roaming enemy ships (0..11)
 MAX_ENEMY_BULLETS   = 4         ; 4 free-flying aimed bullets (0..3)
-MAX_VIRTUAL_SPRITES = 17        ; 12 enemies + 4 bullets + 1 bonus (Virtual Slot 16)
+MAX_VIRTUAL_SPRITES = 19        ; 12 enemies + 4 bullets + 1 bonus (Virtual 16) + 1 bonus spark (Virtual 17) + 1 player spark (Virtual 18)
+
+!ifdef NTSC_BUILD {
+POST_BOSS_BREAK_FRAMES = 180    ; 180 frames = 3.0 seconds at 60 Hz NTSC
+BOMB_BREAK_FRAMES      = 120    ; 120 frames = 2.0 seconds at 60 Hz NTSC
+} else {
+POST_BOSS_BREAK_FRAMES = 150    ; 150 frames = 3.0 seconds at 50 Hz PAL
+BOMB_BREAK_FRAMES      = 100    ; 100 frames = 2.0 seconds at 50 Hz PAL
+}
 
 ; ------------------------------------------------------------------------------
 ; SID Sound Chip Registers ($D400 - $D41C)

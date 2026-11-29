@@ -2,9 +2,9 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"label": "Build NTSC (Default)",
+			"label": "Run VICE (NTSC)",
 			"type": "shell",
-			"command": "${workspaceFolder}/build.sh --ntsc",
+			"command": "${workspaceFolder}/run_vice.sh --ntsc",
 			"group": {
 				"kind": "build",
 				"isDefault": true
@@ -18,10 +18,9 @@
 			"problemMatcher": []
 		},
 		{
-			"label": "Build PAL",
+			"label": "Run VICE (NTSC Debug)",
 			"type": "shell",
-			"command": "${workspaceFolder}/build.sh --pal",
-			"group": "build",
+			"command": "${workspaceFolder}/run_vice.sh --ntsc -debug",
 			"presentation": {
 				"echo": true,
 				"reveal": "always",
@@ -31,58 +30,9 @@
 			"problemMatcher": []
 		},
 		{
-			"label": "Build All (PAL & NTSC)",
+			"label": "Run VICE PRG (NTSC Debug)",
 			"type": "shell",
-			"command": "${workspaceFolder}/build.sh --all",
-			"group": "build",
-			"presentation": {
-				"echo": true,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared"
-			},
-			"problemMatcher": []
-		},
-		{
-			"label": "Run VICE (NTSC)",
-			"type": "shell",
-			"command": "${workspaceFolder}/run_vice.sh --ntsc",
-			"presentation": {
-				"echo": true,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared"
-			},
-			"problemMatcher": []
-		},
-		{
-			"label": "Run VICE (PAL)",
-			"type": "shell",
-			"command": "${workspaceFolder}/run_vice.sh --pal",
-			"presentation": {
-				"echo": true,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared"
-			},
-			"problemMatcher": []
-		},
-		{
-			"label": "Run Debugger (NTSC)",
-			"type": "shell",
-			"command": "${workspaceFolder}/run_debugger.sh --ntsc",
-			"presentation": {
-				"echo": true,
-				"reveal": "always",
-				"focus": false,
-				"panel": "shared"
-			},
-			"problemMatcher": []
-		},
-		{
-			"label": "Run Debugger (PAL)",
-			"type": "shell",
-			"command": "${workspaceFolder}/run_debugger.sh --pal",
+			"command": "${workspaceFolder}/run_vice.sh --ntsc --prg -debug",
 			"presentation": {
 				"echo": true,
 				"reveal": "always",

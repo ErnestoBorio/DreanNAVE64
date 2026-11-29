@@ -32,9 +32,8 @@ POWERUP_STAGE_DURATION  = 250   ; 250 frames = 5.0 seconds at 50 Hz PAL (8-bit b
 }
 BOMB_BOSS_DAMAGE        = 3     ; Smart Bomb deals 3 HP damage to bosses (~30% health)
 
-BONUS_BOUND_MIN_X       = 124   ; Lower boundary of top 2/3 of screen (24..324 range)
-BONUS_BOUND_MAX_X_LO    = 49    ; Upper boundary of top 2/3: 256 + 49 = 305
-BONUS_BOUND_MAX_X_HI    = 1
+BONUS_BOUND_MIN_X       = 36    ; Bottom boundary of bottom half roaming zone (24..320 range)
+BONUS_BOUND_MAX_X       = 160   ; Upper boundary of bottom half roaming zone (~half of 24..320)
 BONUS_BOUND_MIN_Y       = 56    ; Left screen boundary
 BONUS_BOUND_MAX_Y       = 232   ; Right screen boundary
 
@@ -60,6 +59,11 @@ g_powerup_x_hi:         !byte 0     ; Sprite X high byte (MSB)
 g_powerup_y:            !byte 0     ; Sprite Y (scanline 50..235)
 g_powerup_timer_lo:     !byte 0     ; Countdown timer low byte for natural spawn
 g_powerup_timer_hi:     !byte 0     ; Countdown timer high byte for natural spawn
+s_bonus_hit_active:     !byte 0     ; 1 if current missile already flipped the active bonus item
+g_bonus_spark_timer:    !byte 0     ; Frames remaining for bonus hit spark (0 = inactive)
+g_bonus_spark_x_lo:     !byte 0     ; Hit spark X low byte
+g_bonus_spark_x_hi:     !byte 0     ; Hit spark X high byte (MSB)
+g_bonus_spark_y:        !byte 0     ; Hit spark Y (scanline 50..235)
 s_powerup_diff_lo:      !byte 0     ; Math scratch for collision testing
 s_powerup_diff_hi:      !byte 0     ; Math scratch for collision testing
 !ifdef NTSC_BUILD {
@@ -83,6 +87,7 @@ s_powerup_dhi:          !byte 0     ; Velocity delta high (whole pixels, signed)
 s_powerup_dext:         !byte 0     ; Sign extension ($00/$FF)
 s_powerup_life_stage:   !byte 0     ; 0 = Solid (5.0s), 1 = Flashing (5.0s)
 s_powerup_life_timer:   !byte 0     ; Countdown timer for current stage (250 frames)
+s_powerup_entered:      !byte 0     ; 0 = Entering from top spawn, 1 = Roaming in bottom half
 
 ; Color cycle table for B: Red -> Light Red -> Purple
 powerup_b_color_cycle:
@@ -151,6 +156,7 @@ powerups_init:
     sta s_powerup_vx
     sta s_powerup_vy
     sta s_powerup_impulse_timer
+    sta s_powerup_entered
     lda #20
     sta s_powerup_color_timer
     lda #COLOR_PURPLE
@@ -200,63 +206,17 @@ powerup_do_spawn:
     lda #0
     sta s_powerup_fx
     sta s_powerup_fy
-
-    ; Pick spawn edge: 0 = Left side (25%), 1 = Right side (25%), 2..3 = Top (50%)
-    jsr starfield_rand
-    and #$03
-    cmp #2
-    bcs @spawn_bonus_top
-    cmp #1
-    beq @spawn_bonus_right
-
-@spawn_bonus_left:
-    ; Off-screen Left (Y = 29), moving rightward into screen
-    lda #BONUS_SPAWN_LEFT_Y
-    sta g_powerup_y
-    lda #2
-    sta s_powerup_vy
-    lda #12
-    sta s_powerup_avy
-    jmp @spawn_bonus_side_x
-
-@spawn_bonus_right:
-    ; Off-screen Right (Y = 250), moving leftward into screen
-    lda #BONUS_SPAWN_RIGHT_Y
-    sta g_powerup_y
-    lda #$fe                    ; -2
-    sta s_powerup_vy
-    lda #$f4                    ; -12
-    sta s_powerup_avy
-
-@spawn_bonus_side_x:
-    ; Pick X well inside top 2/3 roaming zone: 148..275
-    jsr starfield_rand
-    and #$7f                    ; 0..127
-    clc
-    adc #148                    ; 148..275
-    sta g_powerup_x_lo
-    lda #0
-    adc #0
-    sta g_powerup_x_hi
-    ; Gentle vertical drift (-1 or +1)
-    lda #0
-    sta s_powerup_avx
-    jsr starfield_rand
-    and #$01
-    bne +
-    lda #$ff                    ; -1
-+   sta s_powerup_vx
-    jmp @spawn_bonus_timers
+    sta s_powerup_entered
 
 @spawn_bonus_top:
-    ; Off-screen Top (X = 344), moving downward into top 2/3 of screen
+    ; Spawns off-screen at the Top (X = 344), moving downward into bottom half
     lda #BONUS_SPAWN_TOP_X_LO
     sta g_powerup_x_lo
     lda #BONUS_SPAWN_TOP_X_HI
     sta g_powerup_x_hi
     lda #$fe                    ; -2
     sta s_powerup_vx
-    lda #$f4                    ; -12
+    lda #$e8                    ; -24 (-1.5 px/frame for swift descent into bottom half)
     sta s_powerup_avx
     ; Pick Y well inside horizontal playfield: 80..207
     jsr starfield_rand
@@ -373,14 +333,23 @@ powerups_erase:
     lda #0
     sta g_powerup_active
     sta g_powerup_visible
+    sta s_bonus_hit_active
+    sta g_bonus_spark_timer
+    sta s_powerup_entered
     rts
 
 ; ==============================================================================
 ; Subroutine: powerups_update
 ; Purpose: Manages chaotic wandering strictly on top 2/3 of screen, 5s solid
-;          + 5s flashing lifecycle countdown, color cycling, and spawn timers.
+;          + 5s flashing lifecycle countdown, color cycling, spawn timers, and
+;          bonus hit spark countdown.
 ; ==============================================================================
 powerups_update:
+    ; 0. Countdown hit spark timer if active
+    lda g_bonus_spark_timer
+    beq +
+    dec g_bonus_spark_timer
++
     ; 1. Check if powerup is active
     lda g_powerup_active
     bne +
@@ -441,6 +410,27 @@ powerups_update:
     ; --------------------------------------------------------------------------
     ; 4. Chaotic Movement Vector Selection (Impulse & Jitter)
     ; --------------------------------------------------------------------------
+    lda s_powerup_entered
+    bne @roaming_vectors
+
+    ; --- ENTERING PHASE: Top Spawn -> Bottom Half ---
+    ; Strictly enforce downward velocity (vx = -2) until it crosses into bottom half
+    lda #$fe                    ; -2
+    sta s_powerup_vx
+
+    ; Allow gentle lateral drift timing
+    dec s_powerup_impulse_timer
+    bne @apply_motion
+    lda #50
+    sta s_powerup_impulse_timer
+    jsr starfield_rand
+    and #$03
+    tax
+    lda bounce_perturb_table, x ; -2, -1, 1, 2
+    sta s_powerup_vy
+    jmp @apply_motion
+
+@roaming_vectors:
     dec s_powerup_impulse_timer
     bne @check_jitter
 
@@ -556,18 +546,35 @@ powerups_update:
     sta g_powerup_y
 
     ; --------------------------------------------------------------------------
-    ; 6. Top 2/3 Playfield Clamping & Chaotic Reflection
-    ; Bounds: X in [124..305], Y in [56..232]
-    ; Allows smooth entry when spawning off-screen at Top (X=344) or Sides (Y=29/250)
+    ; 6. Playfield Clamping & Reflection
     ; --------------------------------------------------------------------------
-    ; --- Check X Lower Bound: 124 (Bottom of Top 2/3) ---
-    lda g_powerup_x_hi
-    bne @check_x_max            ; If hi > 0, X >= 256 > 124 (safe)
-    lda g_powerup_x_lo
-    cmp #BONUS_BOUND_MIN_X      ; 124
-    bcs @x_bounds_ok
+    lda s_powerup_entered
+    bne @enforce_roaming_bounds
 
-    ; Hit 124 boundary: clamp and reflect forward (vx = +1 or +2)
+    ; --- ENTERING PHASE: Check if bonus has reached bottom half (X <= 160) ---
+    lda g_powerup_x_hi
+    bne @skip_entering_check    ; Still > 256
+    lda g_powerup_x_lo
+    cmp #BONUS_BOUND_MAX_X      ; 160
+    bcs @skip_entering_check    ; Still > 160
+
+    ; Seamless transition! Bonus has now arrived in the bottom half
+    lda #1
+    sta s_powerup_entered
+    lda #40
+    sta s_powerup_impulse_timer
+@skip_entering_check:
+    jmp @x_bounds_ok
+
+@enforce_roaming_bounds:
+    ; --- Check X Lower Bound: 36 (Bottom of Screen) ---
+    lda g_powerup_x_hi
+    bne @check_x_max            ; If hi > 0, X >= 256 > 36 (safe)
+    lda g_powerup_x_lo
+    cmp #BONUS_BOUND_MIN_X      ; 36
+    bcs @check_x_max
+
+    ; Hit bottom boundary: clamp and reflect upward into bottom half (vx = +1 or +2)
     lda #BONUS_BOUND_MIN_X
     sta g_powerup_x_lo
     lda #1
@@ -586,24 +593,26 @@ powerups_update:
     jmp @x_bounds_ok
 
 @check_x_max:
-    ; --- Check X Upper Bound: 305 (Top of Screen: hi = 1, lo = 49) ---
-    lda g_powerup_x_hi
-    cmp #1
-    bcc @x_bounds_ok            ; hi == 0, safe
-    lda g_powerup_x_lo
-    cmp #BONUS_BOUND_MAX_X_LO   ; 49
-    bcc @x_bounds_ok
-
-    ; If already moving downward into screen (avx < 0, e.g. top spawn), allow entry
+    ; --- Check X Upper Bound: 160 (Ceiling of Bottom Half) ---
+    ; Only bounce if actively moving upward (avx > 0)
     lda s_powerup_avx
+    beq @x_bounds_ok
     bmi @x_bounds_ok
 
-    ; Hit 305 boundary from inside: clamp and reflect backward (vx = -1 or -2)
-    lda #BONUS_BOUND_MAX_X_LO
+    ; Moving upward: check if reached ceiling of bottom half (X >= 160)
+    lda g_powerup_x_hi
+    bne @bounce_x_max
+    lda g_powerup_x_lo
+    cmp #BONUS_BOUND_MAX_X      ; 160
+    bcc @x_bounds_ok
+
+@bounce_x_max:
+    ; Hit top of bottom half from inside: clamp to 160 and reflect downward (vx = -1 or -2)
+    lda #BONUS_BOUND_MAX_X
     sta g_powerup_x_lo
-    lda #1
+    lda #0
     sta g_powerup_x_hi
-    lda #$ff
+    lda #$ff                    ; -1
     sta s_powerup_avx
     jsr starfield_rand
     and #$01
@@ -757,8 +766,9 @@ powerups_apply_color_now:
 ; ==============================================================================
 ; Subroutine: powerups_check_shot
 ; Purpose: Tests active player missile against active bonus item.
-;          If hit: missile is absorbed (sparks), and the bonus cycles to the
-;          next type in the sequence: B -> E -> P -> B.
+;          If hit: flips bonus to the next type in sequence (B -> E -> P -> B),
+;          plays sound feedback, but lets the missile continue in flight so it
+;          can pierce through and destroy enemies behind it.
 ; ==============================================================================
 powerups_check_shot:
     ; Exit if powerup is not active
@@ -769,6 +779,14 @@ powerups_check_shot:
     ; Exit if missile is not currently in flight (1 = in flight)
     lda g_missile_active
     cmp #1
+    beq +
+    ; Missile not in flight: reset bonus hit flag so next missile can hit it
+    lda #0
+    sta s_bonus_hit_active
+    rts
++
+    ; If this missile already flipped the bonus, do not flip it multiple times per shot
+    lda s_bonus_hit_active
     beq +
     rts
 +
@@ -783,10 +801,10 @@ powerups_check_shot:
     adc #21
     sec
     sbc g_missile_y
-    bcc @no_hit                 ; powerup is entirely above missile
-    beq @no_hit
+    bcc @check_failed           ; powerup is entirely above missile
+    beq @check_failed
     cmp shot_v_threshold_table, y
-    bcs @no_hit                 ; powerup is entirely below missile
+    bcs @check_failed           ; powerup is entirely below missile
 
     ; 2. Horizontal Swept Check (missile moves rightward):
     ; T = missile_x + shot_sweep_table[phase]
@@ -807,7 +825,11 @@ powerups_check_shot:
     lda s_powerup_diff_hi
     sbc g_powerup_x_hi
     bne @no_hit                 ; diff_x < 0 or diff_x >= 256
+    jmp +
 
+@check_failed:
+    rts
++
     lda s_powerup_diff_lo
     beq @no_hit
     cmp shot_h_thresh_table, y
@@ -816,6 +838,10 @@ powerups_check_shot:
     ; --------------------------------------------------------------------------
     ; Direct Hit Confirmed: Cycle B -> E -> P -> B
     ; --------------------------------------------------------------------------
+    ; Mark bonus as hit by this missile (prevents flipping multiple times per shot)
+    lda #1
+    sta s_bonus_hit_active
+
     ldx g_powerup_type          ; 0=P, 1=B, 2=E
     lda powerup_next_type_table, x
     sta g_powerup_type
@@ -827,25 +853,27 @@ powerups_check_shot:
     sta s_powerup_color_timer
     jsr powerups_apply_color_now
 
-    ; Absorb missile: trigger 4-frame hit spark on Sprite 1
-    lda #4
-    sta g_missile_active
+    ; Push bonus backwards by 10 pixels (+10 in X direction, toward top of TATE screen)
+    lda g_powerup_x_lo
+    clc
+    adc #10
+    sta g_powerup_x_lo
+    lda g_powerup_x_hi
+    adc #0
+    sta g_powerup_x_hi
 
-    ; Position spark at the bonus coordinates
+    ; Trigger hit spark on Virtual Slot 17 at bonus impact coordinates
+    lda #4
+    sta g_bonus_spark_timer
     lda g_powerup_x_lo
     sec
     sbc #4
-    sta g_missile_x + 0
+    sta g_bonus_spark_x_lo
     lda g_powerup_x_hi
     sbc #0
-    sta g_missile_x + 1
-
+    sta g_bonus_spark_x_hi
     lda g_powerup_y
-    sta g_missile_y
-
-    ; Energy color for spark
-    lda #COLOR_WHITE
-    sta g_spark_color
+    sta g_bonus_spark_y
 
     ; Audio feedback: play typewriter click / chime sound
     lda #SFX_KEY_CLICK
@@ -1096,7 +1124,18 @@ powerups_trigger_smart_bomb:
     cpx #MAX_ENEMY_BULLETS
     bne @bomb_bullet_loop
 
-    ; 4. Award 500 bonus points for bomb pickup
+    ; Cancel any in-flight squadron spawns
+    lda #0
+    sta g_squadron_remaining
+    sta g_squadron_burst_timer
+
+    ; 4. Wait 2 seconds before spawning new enemies (120 frames NTSC / 100 frames PAL)
+    lda #BOMB_BREAK_FRAMES
+    sta g_bomb_break_timer
+    lda #1
+    sta g_wave_spawn_timer
+
+    ; 5. Award 500 bonus points for bomb pickup
     lda #5
     jsr hud_add_score
     rts

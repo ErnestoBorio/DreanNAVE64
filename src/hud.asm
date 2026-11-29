@@ -105,6 +105,27 @@ hud_show:
     dex
     bpl -
 
+!ifdef DEBUG_BUILD {
+    ; In DEBUG_BUILD mode: "DEBUG" completely replaces the High Score display
+    ; Rendered across Cols 23..19 (exact 5 columns of the high score number), in Red:
+    ; 'D'=68, 'E'=69, 'B'=66, 'U'=85, 'G'=71
+    lda #68                     ; 'D'
+    sta $0417                   ; Col 23
+    lda #69                     ; 'E'
+    sta $0416                   ; Col 22
+    lda #66                     ; 'B'
+    sta $0415                   ; Col 21
+    lda #85                     ; 'U'
+    sta $0414                   ; Col 20
+    lda #71                     ; 'G'
+    sta $0413                   ; Col 19
+    lda #COLOR_RED
+    sta $d817
+    sta $d816
+    sta $d815
+    sta $d814
+    sta $d813
+} else {
     ; 2. Draw 'HI' centered between Score (Col 31) and Energy Bar Heart (Col 10)
     ; HI-score cluster occupies Cols 25..17 (5 spaces above: Cols 30..26, 6 spaces below: Cols 16..11)
     ; Col 25 = 'H' (Char 72), Col 24 = 'I' (Char 73) in Light Blue
@@ -127,6 +148,7 @@ hud_show:
     lda #$30
     sta $0412
     sta $0411
+}
 
     ; 3. Draw Red Heart at Col 10 (Char 98) in Red
     lda #98
@@ -145,7 +167,9 @@ hud_show:
     ; Initial render of score, hiscore, and energy
     jsr hud_render_energy
     jsr hud_render_score
+!ifndef DEBUG_BUILD {
     jsr hud_render_hiscore
+}
     rts
 
 ; ==============================================================================
@@ -214,6 +238,7 @@ hud_update:
     bne -
 
 @check_hi_score:
+!ifndef DEBUG_BUILD {
     ; Check if 16-bit high score changed
     lda g_high_score + 0
     cmp s_prev_hi_score + 0
@@ -228,6 +253,7 @@ hud_update:
     lda g_high_score + 1
     sta s_prev_hi_score + 1
     jsr hud_render_hiscore
+}
 
 @check_score:
     ; Check if 16-bit score changed
@@ -381,6 +407,9 @@ hud_render_score:
 ;          and writes to Cols 23..19 ($0417..$0413).
 ; ==============================================================================
 hud_render_hiscore:
+!ifdef DEBUG_BUILD {
+    rts
+} else {
     lda g_high_score + 0
     sta s_score_val_lo
     lda g_high_score + 1
@@ -399,6 +428,7 @@ hud_render_hiscore:
     cpx #5
     bne -
     rts
+}
 
 ; ==============================================================================
 ; Subroutine: hud_add_score

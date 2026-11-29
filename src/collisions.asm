@@ -39,11 +39,7 @@ collisions_check:
 +
     ; Check if missile hits active bonus item (cycles B -> E -> P -> B)
     jsr powerups_check_shot
-    lda g_missile_active
-    cmp #1
-    beq +
-    rts                         ; Missile consumed by bonus item
-+
+
     ldx #0
 @check_enemy_loop:
     ; 1. Check if enemy slot is active and not already exploding
@@ -100,9 +96,41 @@ collisions_check:
     ; --------------------------------------------------------------------------
     ; Direct Hit Confirmed!
     ; --------------------------------------------------------------------------
-    ; Decrement enemy HP
+    ; Check if this is the active boss (Slot 0 during g_boss_duel_active)
+    lda g_boss_duel_active
+    beq @check_phase_damage
+    cpx #0
+    beq @single_damage          ; Boss always takes 1 HP per shot (requires full 10 hits)
+
+@check_phase_damage:
+    ; Determine damage: Phases 1..3 deal 1 HP damage; larger 2 tiers (Phases 4 & 5) deal 2 HP damage
+    lda g_player_phase
+    cmp #4
+    bcc @single_damage
+
+    ; Tier 4 & 5 (2 HP damage for standard enemies)
+    lda g_enemy_hp, x
+    sec
+    sbc #2
+    bcs +
+    lda #0                      ; Saturate to 0 if underflow
++   sta g_enemy_hp, x
+    beq @enemy_destroyed
+    jmp @enemy_damaged
+
+@single_damage:
     dec g_enemy_hp, x
     beq @enemy_destroyed
+
+@enemy_damaged:
+    ; Push enemy backwards by 10 pixels (+10 in X direction, toward top of TATE screen)
+    lda g_enemy_x_lo, x
+    clc
+    adc #10
+    sta g_enemy_x_lo, x
+    lda g_enemy_x_hi, x
+    adc #0
+    sta g_enemy_x_hi, x
 
     ; Enemy damaged but alive (HP > 0): Trigger white flash for 3 frames
     lda #3
@@ -159,6 +187,27 @@ collisions_kill_enemy:
     lda #SPRITE_PTR_EXPLOSION_1
     sta g_enemy_type, x
 
+    ; Adjust enemy coordinates so explosion animation is centered where the enemy was.
+    ; Enemy sprites vary in visual dimensions/centering inside the 24x21 block
+    ; (e.g., Scout/Enemy 1 is 20x11, centered at row 5, col 10), whereas the
+    ; explosion occupies 24x21 (centered at row 10, col 12).
+    ldy g_enemy_archetype, x
+    cpy #9
+    bcc +
+    ldy #0
++   lda g_enemy_x_lo, x
+    sec
+    sbc enemy_exp_adj_x, y
+    sta g_enemy_x_lo, x
+    lda g_enemy_x_hi, x
+    sbc #0
+    sta g_enemy_x_hi, x
+
+    lda g_enemy_y, x
+    sec
+    sbc enemy_exp_adj_y, y
+    sta g_enemy_y, x
+
     ; Trigger enemy explosion sound effect
     lda #SFX_EXPLOSION_ENEMY
     jsr sound_play_sfx
@@ -172,6 +221,19 @@ collisions_kill_enemy:
     ; Boss defeated!
     lda #0
     sta g_boss_duel_active
+
+    ; Clear any lingering enemy bullets for a calm breather
+    ldy #MAX_ENEMY_BULLETS - 1
+-   sta g_bullet_active, y
+    dey
+    bpl -
+
+    ; Wait 3 seconds before spawning new enemies (180 frames NTSC / 150 frames PAL)
+    lda #POST_BOSS_BREAK_FRAMES
+    sta g_boss_break_timer
+    lda #1
+    sta g_wave_spawn_timer
+
     ; Award 50 bonus points (50 * 100 = 5,000 pts)
     lda #50
     jsr hud_add_score
@@ -214,45 +276,26 @@ collisions_check_player:
     lda g_enemy_exploding, x
     bne @next_enemy_ship
 
-    ; Vertical range check:
-    ; diff_y = (enemy_y + 21) - player_y
-    ; Overlap if 0 < diff_y < (player_h + 21)
-    ; Unscaled player: player_h = 21 -> threshold = 42
-    ; Scaled player:   player_h = 42 -> threshold = 63
-    lda g_enemy_y, x
+    ; Vertical range check with tier-specific inset hitbox:
+    ldy g_player_phase
+    dey
+    cpy #5
+    bcc +
+    ldy #0
++   lda g_enemy_y, x
     clc
-    adc #21
+    adc player_enemy_v_lead, y
     sec
     sbc g_player_y
     bcc @next_enemy_ship
     beq @next_enemy_ship
-    sta s_coll_diff_lo
-
-    ldy g_player_phase
-    dey                         ; 1..5 -> 0..4
-    lda player_phase_scaled, y
-    bne @scaled_enemy_v
-
-    lda s_coll_diff_lo
-    cmp #42
-    bcs @next_enemy_ship
-    bcc @check_h_enemy
-
-@scaled_enemy_v:
-    lda s_coll_diff_lo
-    cmp #63
+    cmp player_enemy_v_thresh, y
     bcs @next_enemy_ship
 
-@check_h_enemy:
-    ; Horizontal range check:
-    ; T = enemy_x + 24
-    ; diff_x = T - player_x
-    ; Overlap if 0 < diff_x < (player_w + 24)
-    ; Unscaled: player_w = 24 -> threshold = 48
-    ; Scaled:   player_w = 48 -> threshold = 72
+    ; Horizontal range check with tier-specific inset hitbox:
     lda g_enemy_x_lo, x
     clc
-    adc #24
+    adc player_enemy_h_lead, y
     sta s_coll_diff_lo
     lda g_enemy_x_hi, x
     adc #0
@@ -268,20 +311,7 @@ collisions_check_player:
 
     lda s_coll_diff_lo
     beq @next_enemy_ship
-
-    ldy g_player_phase
-    dey
-    lda player_phase_scaled, y
-    bne @scaled_enemy_h
-
-    lda s_coll_diff_lo
-    cmp #48
-    bcs @next_enemy_ship
-    jmp @player_hit_by_ship
-
-@scaled_enemy_h:
-    lda s_coll_diff_lo
-    cmp #72
+    cmp player_enemy_h_thresh, y
     bcs @next_enemy_ship
     jmp @player_hit_by_ship
 
@@ -298,45 +328,26 @@ collisions_check_player:
     lda g_bullet_active, x
     beq @next_bullet
 
-    ; Vertical range check (bullet height = 8 px):
-    ; diff_y = (bullet_y + 8) - player_y
-    ; Overlap if 0 < diff_y < (player_h + 8)
-    ; Unscaled: player_h = 21 -> threshold = 29
-    ; Scaled:   player_h = 42 -> threshold = 50
-    lda g_bullet_y, x
+    ; Vertical range check (bullet height = 8 px) with tier-specific inset hitbox:
+    ldy g_player_phase
+    dey
+    cpy #5
+    bcc +
+    ldy #0
++   lda g_bullet_y, x
     clc
-    adc #8
+    adc player_bullet_v_lead, y
     sec
     sbc g_player_y
     bcc @next_bullet
     beq @next_bullet
-    sta s_coll_diff_lo
-
-    ldy g_player_phase
-    dey
-    lda player_phase_scaled, y
-    bne @scaled_bullet_v
-
-    lda s_coll_diff_lo
-    cmp #29
-    bcs @next_bullet
-    bcc @check_h_bullet
-
-@scaled_bullet_v:
-    lda s_coll_diff_lo
-    cmp #50
+    cmp player_bullet_v_thresh, y
     bcs @next_bullet
 
-@check_h_bullet:
-    ; Horizontal range check (bullet width = 8 px):
-    ; T = bullet_x + 8
-    ; diff_x = T - player_x
-    ; Overlap if 0 < diff_x < (player_w + 8)
-    ; Unscaled: player_w = 24 -> threshold = 32
-    ; Scaled:   player_w = 48 -> threshold = 56
+    ; Horizontal range check (bullet width = 8 px) with tier-specific inset hitbox:
     lda g_bullet_x_lo, x
     clc
-    adc #8
+    adc player_bullet_h_lead, y
     sta s_coll_diff_lo
     lda g_bullet_x_hi, x
     adc #0
@@ -352,27 +363,8 @@ collisions_check_player:
 
     lda s_coll_diff_lo
     beq @next_bullet
-
-    ldy g_player_phase
-    dey
-    lda player_phase_scaled, y
-    bne @scaled_bullet_h
-
-    lda s_coll_diff_lo
-    cmp #32
-    bcs @next_bullet
+    cmp player_bullet_h_thresh, y
     bcc @player_hit_by_bullet
-
-@scaled_bullet_h:
-    lda s_coll_diff_lo
-    cmp #56
-    bcs @next_bullet
-
-@player_hit_by_bullet:
-    ; Consume bullet on impact
-    lda #0
-    sta g_bullet_active, x
-    jmp @player_take_hit
 
 @next_bullet:
     inx
@@ -380,11 +372,61 @@ collisions_check_player:
     bne @check_bullet_loop
     rts
 
+@player_hit_by_bullet:
+    ; Consume bullet on impact
+    lda #0
+    sta g_bullet_active, x
+
+    ; Trigger hit spark on Virtual Slot 18 (6 frames) centered on bullet impact
+    lda #6
+    sta g_player_spark_timer
+    lda g_bullet_x_lo, x
+    sec
+    sbc #8
+    sta g_player_spark_x_lo
+    lda g_bullet_x_hi, x
+    sbc #0
+    bpl +
+    lda #0
+    sta g_player_spark_x_lo
+    lda #0
++   sta g_player_spark_x_hi
+
+    lda g_bullet_y, x
+    sec
+    sbc #6
+    bcs +
+    lda #0
++   sta g_player_spark_y
+
+    jmp @player_take_hit
+
 @player_hit_by_ship:
+    ; Trigger hit spark on Virtual Slot 18 (6 frames) at collision impact
+    lda #6
+    sta g_player_spark_timer
+    lda g_enemy_x_lo, x
+    sta g_player_spark_x_lo
+    lda g_enemy_x_hi, x
+    sta g_player_spark_x_hi
+    lda g_enemy_y, x
+    sta g_player_spark_y
+
     ; Instantly kill the enemy ship collided with, regardless of its HP
     jsr collisions_kill_enemy
 
 @player_take_hit:
+!ifdef DEBUG_BUILD {
+    ; In DEBUG_BUILD mode: God mode / invulnerable.
+    ; Give visual damage feedback (border flash + invuln flicker) but do NOT subtract HP or demote phase.
+    lda #COLOR_WHITE
+    sta VIC_BORDER_COLOR
+    lda #6
+    sta g_debug_border_timer
+    lda #70
+    sta g_player_invuln_timer
+    rts
+} else {
     ; 1. White border flash for damage feedback
     lda #COLOR_WHITE
     sta VIC_BORDER_COLOR
@@ -425,6 +467,7 @@ collisions_check_player:
     sta g_clutch_timer_hi
 }
 +   rts
+}
 
 @player_destroyed:
     ; Reached 0 HP: player is dead, ship motion stops, trigger explosion
@@ -437,6 +480,23 @@ collisions_check_player:
     sta g_debug_border_timer
     lda #150                    ; 150 frames = 3.0 seconds delay before Game Over
     sta g_game_over_timer
+
+    ; Center player death explosion if in Phase 1 (Stage 1 ship: 12x9 vs 24x21)
+    lda g_player_phase
+    cmp #1
+    bne +
+    lda g_player_x + 0
+    sec
+    sbc #6
+    sta g_player_x + 0
+    lda g_player_x + 1
+    sbc #0
+    sta g_player_x + 1
+    lda g_player_y
+    sec
+    sbc #6
+    sta g_player_y
++
 
     ; Trigger dramatic player destruction sound effect
     lda #SFX_PLAYER_DEATH
@@ -475,3 +535,54 @@ shot_h_thresh_table:
 ; ------------------------------------------------------------------------------
 enemy_score_table:
     !byte 0, 1, 2, 3, 4, 5, 7, 10, 15  ; Displayed as: 100, 200, 300, 400, 500, 700, 1000, 1500
+
+; ------------------------------------------------------------------------------
+; Enemy Explosion Centering Adjustments (Archetypes 1..8, index 0 is dummy)
+; Subtracted from enemy (X, Y) on destruction so that the 24x21 explosion
+; (centered at col 12, row 10) aligns with each enemy's visual center:
+;   Archetype 1 (Scout):       20x11, center=(10, 5)  -> adj_x = 2, adj_y = 5
+;   Archetype 2 (Fighter):     24x19, center=(12, 9)  -> adj_x = 0, adj_y = 1
+;   Archetype 3 (Interceptor): 24x21, center=(12, 10) -> adj_x = 0, adj_y = 0
+;   Archetype 4 (Scorpion):    24x21, center=(12, 10) -> adj_x = 0, adj_y = 0
+;   Archetype 5 (Batplane):    24x21, center=(12, 10) -> adj_x = 0, adj_y = 0
+;   Archetype 6 (Spider):      23x19, center=(11, 10) -> adj_x = 1, adj_y = 0
+;   Archetype 7 (The Eye):     24x20, center=(12, 10) -> adj_x = 0, adj_y = 0
+;   Archetype 8 (Death):       22x19, center=(11, 9)  -> adj_x = 1, adj_y = 1
+; ------------------------------------------------------------------------------
+enemy_exp_adj_x:
+    !byte 0, 2, 0, 0, 0, 0, 1, 0, 1
+
+enemy_exp_adj_y:
+    !byte 0, 5, 1, 0, 0, 0, 0, 0, 1
+
+; ------------------------------------------------------------------------------
+; Player Ship vs Enemy Ships Hitbox Geometry Tables (Phases 1..5)
+; Inset hitboxes make dodging fair, especially as ship tiers get larger.
+; ------------------------------------------------------------------------------
+player_enemy_v_lead:
+    !byte 20, 18, 18, 14, 14    ; 21 - pad_y
+
+player_enemy_v_thresh:
+    !byte 28, 36, 36, 47, 47    ; 21 + hit_h
+
+player_enemy_h_lead:
+    !byte 23, 21, 21, 17, 17    ; 24 - pad_x
+
+player_enemy_h_thresh:
+    !byte 33, 42, 42, 56, 56    ; 24 + hit_w
+
+; ------------------------------------------------------------------------------
+; Player Ship vs Enemy Bullets Hitbox Geometry Tables (Phases 1..5)
+; Bullets: 8x8. Tighter hitboxes focused on ship core/fuselage.
+; ------------------------------------------------------------------------------
+player_bullet_v_lead:
+    !byte 7, 5, 5, 1, 1         ; 8 - pad_y
+
+player_bullet_v_thresh:
+    !byte 15, 23, 23, 34, 34    ; 8 + hit_h
+
+player_bullet_h_lead:
+    !byte 7, 5, 5, 1, 1         ; 8 - pad_x
+
+player_bullet_h_thresh:
+    !byte 17, 26, 26, 40, 40    ; 8 + hit_w

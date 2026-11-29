@@ -102,8 +102,10 @@ input_update:
     sta CIA1_DATA_A     ; Pull Column 7 low
     lda CIA1_DATA_B     ; Read Rows (Port B)
     sta s_scan_portb
+!ifdef DEBUG_BUILD {
     lda #1
     jsr check_col_shortcuts
+}
 
     ; --- Column 2 ($FB = %11111011): 'R' (PB1), 'D' (PB2), 'F' (PB5), '5' (PB0), '6' (PB3), 'C' (PB4) ---
     lda #$fb
@@ -126,13 +128,16 @@ input_update:
     bne +
     inc g_input_down
     inc s_col2_active   ; Flag Column 2 active
-+   lda s_scan_portb
++
+!ifdef DEBUG_BUILD {
+    lda s_scan_portb
     and #$10            ; Bit 4: 'C' (0 = pressed) -> Clear all enemies
     bne +
     lda #9
     sta s_current_debug_key
 +   lda #5
     jsr check_col_shortcuts
+}
 
     ; --- Column 4 ($EF = %11101111): TATE Keys 'J' (PB2), 'K' (PB5) ---
     lda #$ef
@@ -181,10 +186,13 @@ input_update:
     lda s_col2_active   ; If Horizontal keys (R/D/F) active, suppress 'U'
     bne +
     inc g_input_right
-+   lda #7
++
+!ifdef DEBUG_BUILD {
+    lda #7
     jsr check_col_shortcuts
+}
 
-    ; --- Column 1 ($FD = %11111101): Fire 'Z' (PB4), '3' (PB0), '4' (PB3) ---
+    ; --- Column 1 ($FD = %11111011): Fire 'Z' (PB4), '3' (PB0), '4' (PB3) ---
     lda #$fd
     sta CIA1_DATA_A     ; Pull Column 1 low
     lda CIA1_DATA_B     ; Read Rows (Port B)
@@ -192,8 +200,11 @@ input_update:
     and #$10            ; Bit 4: Key 'Z' (0 = pressed)
     bne +
     inc g_input_fire
-+   lda #3
++
+!ifdef DEBUG_BUILD {
+    lda #3
     jsr check_col_shortcuts
+}
 
     ; --- Column 5 ($DF = %11011111): Fire Key 'P' (Row PB1) [Right Side Fire] ---
     lda #$df
@@ -368,6 +379,7 @@ input_update:
     ; --------------------------------------------------------------------------
     ; Step 5: Evaluate Edge-Triggered Spawn Shortcuts (Keys 1..8, C=Clear)
     ; --------------------------------------------------------------------------
+!ifdef DEBUG_BUILD {
     lda s_current_debug_key
     beq @no_debug_key
     cmp s_prev_debug_key
@@ -393,8 +405,10 @@ input_update:
     sta s_prev_debug_key
 
 @debug_eval_done:
+}
     rts
 
+!ifdef DEBUG_BUILD {
 ; ==============================================================================
 ; Helper Subroutine: check_col_shortcuts
 ; Input: A = base shortcut number (1, 3, 5, 7)
@@ -419,3 +433,4 @@ check_col_shortcuts:
     rts
 +   pla
     rts
+}

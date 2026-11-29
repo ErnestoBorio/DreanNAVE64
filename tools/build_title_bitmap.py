@@ -188,6 +188,132 @@ def main():
     # 6. "PRESS FIRE TO START" at Column 8, Rows 3..21 (19 chars, centered: (25-19)//2 = 3)
     draw_string(8, 3, str_to_codes('PRESS FIRE TO START'))
 
+    # 7. Version label (e.g. "v1.1") in down-right corner using small 3x5 micro font
+    version_file = os.path.join(repo_root, 'VERSION')
+    version_str = '1.1'
+    if os.path.isfile(version_file):
+        with open(version_file, 'r') as vf:
+            v_val = vf.read().strip()
+            if v_val:
+                version_str = v_val
+    version_label = f'v{version_str}'
+
+    micro_glyphs = {
+        'v': [
+            [0, 0, 0],
+            [1, 0, 1],
+            [1, 0, 1],
+            [1, 0, 1],
+            [0, 1, 0],
+        ],
+        '0': [
+            [1, 1, 1],
+            [1, 0, 1],
+            [1, 0, 1],
+            [1, 0, 1],
+            [1, 1, 1],
+        ],
+        '1': [
+            [0, 1, 0],
+            [1, 1, 0],
+            [0, 1, 0],
+            [0, 1, 0],
+            [1, 1, 1],
+        ],
+        '2': [
+            [1, 1, 1],
+            [0, 0, 1],
+            [1, 1, 1],
+            [1, 0, 0],
+            [1, 1, 1],
+        ],
+        '3': [
+            [1, 1, 1],
+            [0, 0, 1],
+            [1, 1, 1],
+            [0, 0, 1],
+            [1, 1, 1],
+        ],
+        '4': [
+            [1, 0, 1],
+            [1, 0, 1],
+            [1, 1, 1],
+            [0, 0, 1],
+            [0, 0, 1],
+        ],
+        '5': [
+            [1, 1, 1],
+            [1, 0, 0],
+            [1, 1, 1],
+            [0, 0, 1],
+            [1, 1, 1],
+        ],
+        '6': [
+            [1, 1, 1],
+            [1, 0, 0],
+            [1, 1, 1],
+            [1, 0, 1],
+            [1, 1, 1],
+        ],
+        '7': [
+            [1, 1, 1],
+            [0, 0, 1],
+            [0, 0, 1],
+            [0, 1, 0],
+            [0, 1, 0],
+        ],
+        '8': [
+            [1, 1, 1],
+            [1, 0, 1],
+            [1, 1, 1],
+            [1, 0, 1],
+            [1, 1, 1],
+        ],
+        '9': [
+            [1, 1, 1],
+            [1, 0, 1],
+            [1, 1, 1],
+            [0, 0, 1],
+            [1, 1, 1],
+        ],
+        '.': [
+            [0],
+            [0],
+            [0],
+            [0],
+            [1],
+        ],
+    }
+
+    char_spacing = 1
+    total_w = 0
+    for idx, ch in enumerate(version_label):
+        g = micro_glyphs.get(ch, [[1, 1, 1]] * 5)
+        total_w += len(g[0])
+        if idx < len(version_label) - 1:
+            total_w += char_spacing
+
+    # In TATE view: Width = 200 (X_tate: 0..199), Height = 320 (Y_tate: 0..319)
+    # Position in down-right corner:
+    # Right margin = 6 pixels, Bottom margin = 8 pixels
+    start_tx = 200 - 6 - total_w
+    start_ty = 320 - 8 - 5
+
+    curr_tx = start_tx
+    for ch in version_label:
+        g = micro_glyphs.get(ch, [[1, 1, 1]] * 5)
+        gw = len(g[0])
+        for row_idx, row in enumerate(g):
+            for col_idx, bit in enumerate(row):
+                if bit:
+                    px_tx = curr_tx + col_idx
+                    px_ty = start_ty + row_idx
+                    c64_y = px_tx
+                    c64_x = 319 - px_ty
+                    if 0 <= c64_x < 320 and 0 <= c64_y < 200:
+                        pixels[c64_y][c64_x] = 1
+        curr_tx += gw + char_spacing
+
     # Convert 320x200 pixels to C64 Hi-Res Bitmap Format (8000 bytes)
     # Inside each cell: 8 scanlines (s=0..7), Bit 7 = leftmost pixel (x % 8 = 0)
     bitmap = bytearray(8000)

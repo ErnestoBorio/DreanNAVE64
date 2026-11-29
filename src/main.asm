@@ -222,9 +222,14 @@ irq_line_59:
     lda g_multiplexer_active
     beq @back_to_45
 
-    ; Arm first multiplexer raster line
+    ; Arm first multiplexer raster line (clamp to safe range [64..244])
     lda g_multiplexer_first_raster
-    sta VIC_RASTER
+    cmp #245
+    bcs @back_to_45
+    cmp #64
+    bcs +
+    lda #64
++   sta VIC_RASTER
     lda #<irq_multiplexer
     sta IRQ_VECTOR + 0
     lda #>irq_multiplexer
@@ -434,22 +439,21 @@ sid_music_data:
 title_bitmap_data:
     !bin "assets/title_bitmap.bin"
 
-!src "src/hiscore.asm"
-
 ; Assert that code and bitmap fit safely below Title Screen RAM ($8000)
 !if * > $8000 {
     !error "Fatal: Main code and title bitmap exceeded $8000!"
 }
 
 ; ------------------------------------------------------------------------------
-; SID Sound Engine & SFX Subsystem ($8400+, above Title Screen RAM $8000-$83E7)
+; SID Sound Engine & High Score Subsystems ($8400+, above Title Screen RAM $8000-$83E7)
 ; ------------------------------------------------------------------------------
 * = $8400
 !src "src/sfx.asm"
+!src "src/hiscore.asm"
 
-; Assert that sound driver fits safely below Title Bitmap Display RAM ($A000)
+; Assert that sound driver and hiscore fit safely below Title Bitmap Display RAM ($A000)
 !if * > $a000 {
-    !error "Fatal: Sound driver exceeded $A000!"
+    !error "Fatal: Sound driver and hiscore exceeded $A000!"
 }
 
 

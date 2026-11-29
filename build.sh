@@ -29,9 +29,10 @@ if ! command -v "$C1541_BIN" >/dev/null 2>&1 && [ ! -x "$C1541_BIN" ]; then
     exit 1
 fi
 
-# Parse build arguments for video standard
+# Parse build arguments for video standard & debug mode
 DO_PAL=0
 DO_NTSC=0
+DO_DEBUG=0
 
 for arg in "$@"; do
     case "$arg" in
@@ -45,11 +46,15 @@ for arg in "$@"; do
             DO_PAL=1
             DO_NTSC=1
             ;;
+        -debug|--debug|debug)
+            DO_DEBUG=1
+            ;;
         -h|--help)
-            echo "Usage: $0 [--pal | --ntsc | --all]"
+            echo "Usage: $0 [--pal | --ntsc | --all] [-debug]"
             echo "  --pal, pal       Build PAL D64 edition (50 Hz)"
-            echo "  --ntsc, ntsc     Build NTSC D64 edition (60 Hz)"
-            echo "  --all, all       Build both PAL and NTSC D64 editions (default)"
+            echo "  --ntsc, ntsc     Build NTSC D64 & PRG editions (60 Hz)"
+            echo "  --all, all       Build both PAL and NTSC editions (default)"
+            echo "  -debug, --debug  Build invulnerable God-mode version with 'DEBUG' on HUD"
             exit 0
             ;;
     esac
@@ -65,17 +70,24 @@ build_standard() {
     local STD="$1"        # "pal" or "ntsc"
     local STD_UPPER="${(U)STD}"
     local ACME_EXTRA_FLAGS=()
+    local MODE_TAG=""
 
     if [[ "$STD" == "ntsc" ]]; then
-        ACME_EXTRA_FLAGS=(-DNTSC_BUILD=1)
+        ACME_EXTRA_FLAGS+=(-DNTSC_BUILD=1)
+    fi
+
+    if [[ "$DO_DEBUG" -eq 1 ]]; then
+        ACME_EXTRA_FLAGS+=(-DDEBUG_BUILD=1)
+        MODE_TAG=" (DEBUG BUILD - God Mode)"
     fi
 
     echo ""
     echo "=============================================================================="
-    echo "==> Building Drean NAVE 64 [$STD_UPPER Edition]..."
+    echo "==> Building Drean NAVE 64 [$STD_UPPER Edition]$MODE_TAG..."
     echo "=============================================================================="
 
     local TEMP_PRG="bin/.tmp_dnave64_${STD}.prg"
+    local FINAL_PRG="bin/dnave64_${STD}.prg"
     local D64="bin/dnave64_${STD}.d64"
     local VS="bin/dnave64_${STD}.vs"
     local LBL="bin/dnave64_${STD}.lbl"
@@ -84,6 +96,12 @@ build_standard() {
     # 1. Assembling Executable (format cbm includes 2-byte $0801 load address header)
     echo "==> Assembling $STD_UPPER PRG..."
     "$ACME_BIN" --cpu 6502 -f cbm "${ACME_EXTRA_FLAGS[@]}" --labeldump "$VS" --vicelabels "$LBL" -o "$TEMP_PRG" src/main.asm
+
+    # Keep base PRG file for NTSC
+    if [[ "$STD" == "ntsc" ]]; then
+        cp -f "$TEMP_PRG" "$FINAL_PRG"
+        echo "==> $STD_UPPER Base PRG created: $FINAL_PRG"
+    fi
 
     # 2. Build D64 disk image with game PRG and default factory HIGHSCORES file
     echo "==> Generating default factory high scores for $STD_UPPER..."
@@ -95,7 +113,7 @@ build_standard() {
                 -write "$TEMP_PRG" "dnave64" \
                 -write "$DEFAULT_HISCORES_PRG" "highscores" >/dev/null
 
-    # Clean up temporary PRG files so only .d64 remains as deliverable
+    # Clean up temporary files
     rm -f "$TEMP_PRG" "$DEFAULT_HISCORES_PRG"
     echo "==> $STD_UPPER Disk image created: $D64"
 }
@@ -115,6 +133,9 @@ if [[ "$DO_PAL" -eq 1 ]]; then
     echo "    - PAL (50 Hz):  bin/dnave64_pal.d64"
 fi
 if [[ "$DO_NTSC" -eq 1 ]]; then
-    echo "    - NTSC (60 Hz): bin/dnave64_ntsc.d64"
+    echo "    - NTSC (60 Hz): bin/dnave64_ntsc.d64, bin/dnave64_ntsc.prg"
+fi
+if [[ "$DO_DEBUG" -eq 1 ]]; then
+    echo "    (Compiled with -debug: Player invulnerable, DEBUG text rendered on HUD)"
 fi
 echo "=============================================================================="

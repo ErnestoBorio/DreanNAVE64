@@ -34,7 +34,7 @@ v_spr_mc:           !fill MAX_VIRTUAL_SPRITES, 0 ; 1 = Multicolor (enemies), 0 =
 ; ------------------------------------------------------------------------------
 ; Dynamic Multiplexer State & Hardware Lookup Tables
 ; ------------------------------------------------------------------------------
-g_sort_order:       !byte 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
+g_sort_order:       !byte 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18
 g_sort_count:       !byte 0
 g_multiplexer_active:       !byte 0
 g_multiplexer_first_raster: !byte 0
@@ -106,6 +106,8 @@ g_boss_milestone_sec_hi:!byte >180
 g_boss_warning_timer:   !byte 0     ; Border flash & siren countdown (80 frames = 1.6s)
 g_boss_duel_active:     !byte 0     ; 1 = Solo boss duel active, 0 = Normal wave flow
 g_boss_duel_count:      !byte 0     ; Count of boss duels triggered (0=Death, 1=The Eye...)
+g_boss_break_timer:     !byte 0     ; 3-second post-boss breather countdown before new enemy waves
+g_bomb_break_timer:     !byte 0     ; 2-second post-bomb breather countdown before new enemy waves
 
 ; ------------------------------------------------------------------------------
 ; Enemy Bullet State Variables (4 slots: 0..3)
@@ -119,6 +121,14 @@ g_bullet_vel_y:     !fill MAX_ENEMY_BULLETS, 0 ; Signed byte (-2, -1, 0, 1, 2)
 g_bullet_type:      !fill MAX_ENEMY_BULLETS, 0
 g_bullet_color:     !fill MAX_ENEMY_BULLETS, 0
 
+; ------------------------------------------------------------------------------
+; Player Hit Spark State Variables (Virtual Slot 18)
+; ------------------------------------------------------------------------------
+g_player_spark_timer:   !byte 0     ; Frames remaining for player hit spark (0 = inactive)
+g_player_spark_x_lo:    !byte 0     ; Hit spark X low byte
+g_player_spark_x_hi:    !byte 0     ; Hit spark X high byte (MSB)
+g_player_spark_y:       !byte 0     ; Hit spark Y (scanline 50..235)
+
 ; Temporary calculation variables
 s_sort_i:           !byte 0
 s_sort_j:           !byte 0
@@ -130,9 +140,12 @@ s_enable_mask:      !byte 0
 s_mc_mask:          !byte 0
 s_reload_temp:      !byte 0
 s_tier_offset_temp: !byte 0
-s_reg_temp:         !byte 0
-s_virt_temp:        !byte 0
-s_mask_temp:        !byte 0
+s_scorp_step_temp:  !byte 0
+s_prime_reg_temp:   !byte 0
+s_prime_virt_temp:  !byte 0
+s_irq_reg_temp:     !byte 0
+s_irq_virt_temp:    !byte 0
+s_irq_mask_temp:    !byte 0
 s_active_count:     !byte 0
 s_spawn_y_temp:     !byte 0
 s_shot_slot_temp:   !byte 0
@@ -151,6 +164,9 @@ s_aim_sign_x:       !byte 0
 s_aim_sign_y:       !byte 0
 s_aim_vx_mag:       !byte 0
 s_aim_vy_mag:       !byte 0
+s_prox_dx_lo:       !byte 0
+s_prox_dx_hi:       !byte 0
+s_prox_temp:        !byte 0
 
 ; ------------------------------------------------------------------------------
 ; Enemy Archetype Data Tables (8 Archetypes: Index 1 to 8, Index 0 is dummy)
@@ -315,6 +331,9 @@ enemies_clear_all:
     sta g_squadron_burst_timer
     sta g_boss_warning_timer
     sta g_boss_duel_active
+    sta g_boss_break_timer
+    sta g_bomb_break_timer
+    sta g_player_spark_timer
     rts
 
 ; ==============================================================================
@@ -369,6 +388,9 @@ enemies_init:
     sta g_boss_warning_timer
     sta g_boss_duel_active
     sta g_boss_duel_count
+    sta g_boss_break_timer
+    sta g_bomb_break_timer
+    sta g_player_spark_timer
     lda #<180
     sta g_boss_milestone_sec_lo
     lda #>180
@@ -1157,7 +1179,12 @@ enemies_spawn_boss_duel:
 ; Purpose: Updates wave timers, enemies, and free-flying aimed bullets.
 ; ==============================================================================
 enemies_update:
-    ; 0. 1 HP Clutch Relief Timer countdown (600 frames = 10.0s @ 60 Hz NTSC)
+    ; 0a. Countdown player hit spark timer if active
+    lda g_player_spark_timer
+    beq +
+    dec g_player_spark_timer
++
+    ; 0b. 1 HP Clutch Relief Timer countdown (600 frames = 10.0s @ 60 Hz NTSC)
     lda g_clutch_timer_lo
     ora g_clutch_timer_hi
     beq @clutch_done
@@ -1212,6 +1239,18 @@ enemies_update:
     lda g_boss_duel_active
     beq +
     jmp @update_entities        ; While boss duel is active: suppress wave spawns
++
+    ; Post-boss break: wait 3 seconds before spawning new enemies
+    lda g_boss_break_timer
+    beq +
+    dec g_boss_break_timer
+    jmp @update_entities        ; During post-boss break: suppress wave spawns
++
+    ; Post-bomb break: wait 2 seconds before spawning new enemies
+    lda g_bomb_break_timer
+    beq +
+    dec g_bomb_break_timer
+    jmp @update_entities        ; During post-bomb break: suppress wave spawns
 +
 
     ; Compare total game elapsed seconds against milestone
@@ -2504,8 +2543,8 @@ enemies_update:
     tay                         ; Y = new step k (1..31)
     lda g_enemy_phase, x
     and #$c0
-    sty s_mask_temp
-    ora s_mask_temp
+    sty s_scorp_step_temp
+    ora s_scorp_step_temp
     sta g_enemy_phase, x
 
 @sc4_calc_y:
@@ -2770,6 +2809,10 @@ enemies_update:
     lda s_reload_temp
     sta g_enemy_reload_timer, x
 
+    ; Proximity check: don't shoot if within 60px of player
+    jsr enemies_check_player_proximity
+    bcs @next_enemy_upd
+
     ; Fire aimed ballistic bullet
     jsr enemies_fire_aimed_bullet
 
@@ -2854,6 +2897,91 @@ enemies_update:
     inx
     cpx #MAX_ENEMY_BULLETS
     bne @bullet_loop
+    rts
+
+; ==============================================================================
+; Subroutine: enemies_check_player_proximity
+; Purpose: Determines if enemy slot X is too close to the player to shoot.
+; Returns: Carry = 1 if too close (<= ENEMY_SHOOT_MIN_DIST = 60px) -> do not shoot
+;          Carry = 0 if far enough (> ENEMY_SHOOT_MIN_DIST) -> can shoot
+; Preserves: X register
+; ==============================================================================
+ENEMY_SHOOT_MIN_DIST = 60       ; Minimum distance in pixels required to fire
+
+enemies_check_player_proximity:
+    ; Check if player is alive; if dead, suppress fire
+    lda g_player_alive
+    beq @too_close
+
+    ; 1. Calculate 16-bit Delta X = |enemy_x - player_x|
+    lda g_enemy_x_lo, x
+    sec
+    sbc g_player_x + 0
+    sta s_prox_dx_lo
+    lda g_enemy_x_hi, x
+    sbc g_player_x + 1
+    sta s_prox_dx_hi
+    bpl +
+
+    ; Negative difference: invert to get absolute value
+    lda #0
+    sec
+    sbc s_prox_dx_lo
+    sta s_prox_dx_lo
+    lda #0
+    sbc s_prox_dx_hi
+    sta s_prox_dx_hi
++
+    ; If high byte > 0, Delta X >= 256 > 60 -> far enough
+    lda s_prox_dx_hi
+    bne @far_enough
+
+    ; If Delta X > ENEMY_SHOOT_MIN_DIST, far enough
+    lda s_prox_dx_lo
+    cmp #ENEMY_SHOOT_MIN_DIST + 1
+    bcs @far_enough
+
+    ; 2. Calculate 8-bit Delta Y = |enemy_y - player_y|
+    lda g_enemy_y, x
+    sec
+    sbc g_player_y
+    bpl +
+    eor #$ff
+    clc
+    adc #1
++
+    ; If Delta Y > ENEMY_SHOOT_MIN_DIST, far enough
+    cmp #ENEMY_SHOOT_MIN_DIST + 1
+    bcs @far_enough
+
+    ; 3. Octagonal distance = max(dx, dy) + min(dx, dy) / 2
+    cmp s_prox_dx_lo
+    bcs @dy_larger
+
+    ; Delta X is larger
+    lsr                         ; dy / 2
+    clc
+    adc s_prox_dx_lo            ; dx + dy / 2
+    jmp @check_dist
+
+@dy_larger:
+    ; Delta Y is larger
+    sta s_prox_temp             ; save dy
+    lda s_prox_dx_lo            ; dx
+    lsr                         ; dx / 2
+    clc
+    adc s_prox_temp             ; dy + dx / 2
+
+@check_dist:
+    cmp #ENEMY_SHOOT_MIN_DIST + 1
+    bcs @far_enough
+
+@too_close:
+    sec                         ; Carry = 1 (too close, <= 60px)
+    rts
+
+@far_enough:
+    clc                         ; Carry = 0 (far enough, > 60px)
     rts
 
 ; ==============================================================================
@@ -3149,7 +3277,7 @@ multiplexer_export:
     beq @no_bonus
     lda g_powerup_visible
     sta v_spr_active + 16
-    beq +
+    beq @check_bonus_spark
 
     lda g_powerup_x_lo
     sta v_spr_x_lo + 16
@@ -3164,11 +3292,59 @@ multiplexer_export:
     sta v_spr_color + 16
     lda #1                      ; Multicolor
     sta v_spr_mc + 16
-    rts
+    jmp @check_bonus_spark
 
 @no_bonus:
     sta v_spr_active + 16
-+   rts
+
+@check_bonus_spark:
+    ; 4. Export Bonus Hit Spark (Virtual Slot 17)
+    lda g_bonus_spark_timer
+    beq @no_spark
+    lda #1
+    sta v_spr_active + 17
+    lda g_bonus_spark_x_lo
+    sta v_spr_x_lo + 17
+    lda g_bonus_spark_x_hi
+    sta v_spr_x_hi + 17
+    lda g_bonus_spark_y
+    sta v_spr_y + 17
+    lda #SPRITE_PTR_HIT_SPARK
+    sta v_spr_ptr + 17
+    lda #COLOR_WHITE
+    sta v_spr_color + 17
+    lda #0                      ; Monochrome Hi-Res
+    sta v_spr_mc + 17
+    jmp @check_player_spark
+
+@no_spark:
+    lda #0
+    sta v_spr_active + 17
+
+@check_player_spark:
+    ; 5. Export Player Hit Spark (Virtual Slot 18)
+    lda g_player_spark_timer
+    beq @no_player_spark
+    lda #1
+    sta v_spr_active + 18
+    lda g_player_spark_x_lo
+    sta v_spr_x_lo + 18
+    lda g_player_spark_x_hi
+    sta v_spr_x_hi + 18
+    lda g_player_spark_y
+    sta v_spr_y + 18
+    lda #SPRITE_PTR_HIT_SPARK
+    sta v_spr_ptr + 18
+    lda #COLOR_WHITE
+    sta v_spr_color + 18
+    lda #0                      ; Monochrome Hi-Res
+    sta v_spr_mc + 18
+    rts
+
+@no_player_spark:
+    lda #0
+    sta v_spr_active + 18
+    rts
 
 ; ==============================================================================
 ; Subroutine: multiplexer_sort
@@ -3279,38 +3455,38 @@ multiplexer_prime:
 
     lda g_sort_order, x
     tay
-    sty s_virt_temp
+    sty s_prime_virt_temp
 
     ; Write X lo
     lda s_phys_x_reg, x
-    sta s_reg_temp
-    ldy s_virt_temp
+    sta s_prime_reg_temp
+    ldy s_prime_virt_temp
     lda v_spr_x_lo, y
-    ldy s_reg_temp
+    ldy s_prime_reg_temp
     sta $d000, y
 
     ; Write Y
     lda s_phys_y_reg, x
-    sta s_reg_temp
-    ldy s_virt_temp
+    sta s_prime_reg_temp
+    ldy s_prime_virt_temp
     lda v_spr_y, y
-    ldy s_reg_temp
+    ldy s_prime_reg_temp
     sta $d000, y
 
     ; Write Pointer
     lda s_phys_ptr_offset, x
-    sta s_reg_temp
-    ldy s_virt_temp
+    sta s_prime_reg_temp
+    ldy s_prime_virt_temp
     lda v_spr_ptr, y
-    ldy s_reg_temp
+    ldy s_prime_reg_temp
     sta $0700, y
 
     ; Write Color
     lda s_phys_col_reg, x
-    sta s_reg_temp
-    ldy s_virt_temp
+    sta s_prime_reg_temp
+    ldy s_prime_virt_temp
     lda v_spr_color, y
-    ldy s_reg_temp
+    ldy s_prime_reg_temp
     sta $d000, y
 
     ; Update Enable mask
@@ -3319,7 +3495,7 @@ multiplexer_prime:
     sta s_enable_mask
 
     ; Update MSB mask
-    ldy s_virt_temp
+    ldy s_prime_virt_temp
     lda v_spr_x_hi, y
     beq +
     lda s_phys_mask, x
@@ -3327,7 +3503,7 @@ multiplexer_prime:
     sta s_msb_mask
 +
     ; Update Multicolor mask
-    ldy s_virt_temp
+    ldy s_prime_virt_temp
     lda v_spr_mc, y
     beq +
     lda s_phys_mask, x
@@ -3373,7 +3549,13 @@ multiplexer_prime:
     lda v_spr_y, y
     clc
     adc #21
-    sta g_multiplexer_first_raster
+    bcs @no_multiplex
+    cmp #245
+    bcs @no_multiplex
+    cmp #64
+    bcs +
+    lda #64
++   sta g_multiplexer_first_raster
     rts
 
 @no_multiplex:
@@ -3396,66 +3578,66 @@ multiplexer_irq_step:
     ldy g_irq_next_virt         ; Next virtual sprite index in sort list
     lda g_sort_order, y
     tay
-    sty s_virt_temp
+    sty s_irq_virt_temp
 
     ; Write X lo
     lda s_phys_x_reg, x
-    sta s_reg_temp
-    ldy s_virt_temp
+    sta s_irq_reg_temp
+    ldy s_irq_virt_temp
     lda v_spr_x_lo, y
-    ldy s_reg_temp
+    ldy s_irq_reg_temp
     sta $d000, y
 
     ; Write Y
     lda s_phys_y_reg, x
-    sta s_reg_temp
-    ldy s_virt_temp
+    sta s_irq_reg_temp
+    ldy s_irq_virt_temp
     lda v_spr_y, y
-    ldy s_reg_temp
+    ldy s_irq_reg_temp
     sta $d000, y
 
     ; Write Pointer
     lda s_phys_ptr_offset, x
-    sta s_reg_temp
-    ldy s_virt_temp
+    sta s_irq_reg_temp
+    ldy s_irq_virt_temp
     lda v_spr_ptr, y
-    ldy s_reg_temp
+    ldy s_irq_reg_temp
     sta $0700, y
 
     ; Write Color
     lda s_phys_col_reg, x
-    sta s_reg_temp
-    ldy s_virt_temp
+    sta s_irq_reg_temp
+    ldy s_irq_virt_temp
     lda v_spr_color, y
-    ldy s_reg_temp
+    ldy s_irq_reg_temp
     sta $d000, y
 
     ; Update MSB bit for this physical slot
     lda s_phys_mask, x
     eor #$ff
     and VIC_SPR_MSB
-    sta s_mask_temp
-    ldy s_virt_temp
+    sta s_irq_mask_temp
+    ldy s_irq_virt_temp
     lda v_spr_x_hi, y
     beq +
-    lda s_mask_temp
+    lda s_irq_mask_temp
     ora s_phys_mask, x
-    sta s_mask_temp
-+   lda s_mask_temp
+    sta s_irq_mask_temp
++   lda s_irq_mask_temp
     sta VIC_SPR_MSB
 
     ; Update Multicolor bit for this physical slot
     lda s_phys_mask, x
     eor #$ff
     and VIC_SPR_MULTICOLOR
-    sta s_mask_temp
-    ldy s_virt_temp
+    sta s_irq_mask_temp
+    ldy s_irq_virt_temp
     lda v_spr_mc, y
     beq +
-    lda s_mask_temp
+    lda s_irq_mask_temp
     ora s_phys_mask, x
-    sta s_mask_temp
-+   lda s_mask_temp
+    sta s_irq_mask_temp
++   lda s_irq_mask_temp
     sta VIC_SPR_MULTICOLOR
 
     ; Ensure this physical slot remains enabled
@@ -3487,7 +3669,7 @@ multiplexer_irq_step:
     clc
     adc #21
     bcs @multiplex_done
-    cmp #245
+    cmp #244
     bcs @multiplex_done
     cmp VIC_RASTER
     bcc @clamp_raster
@@ -3497,8 +3679,12 @@ multiplexer_irq_step:
 
 @clamp_raster:
     lda VIC_RASTER
+    cmp #242
+    bcs @multiplex_done
     clc
     adc #2
+    cmp #244
+    bcs @multiplex_done
     sta VIC_RASTER
     rts
 
