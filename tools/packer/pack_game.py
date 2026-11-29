@@ -57,7 +57,7 @@ SYSTEMS = {
     'segacd':    {'core': 'genesis_plus_gx',   'label': 'Sega CD / Mega CD',          'extensions': ['.cue', '.bin', '.chd'], 'bios': 'BIOS_CD_U.BIN'},
     # Tier 3 — Retro computers
     'c64':       {'core': 'vice_x64sc',        'label': 'Commodore 64',               'extensions': ['.d64', '.t64', '.prg', '.crt'],
-                  'core_options': {'vice_autostart': 'warp', 'vice_drive_true_emulation': 'disabled'}},
+                  'core_options': {'vice_autostart': 'warp', 'vice_drive_true_emulation': 'disabled', 'vice_joyport': '2', 'keyboardInput': 'enabled'}},
     'zxspectrum':{'core': 'fuse',              'label': 'ZX Spectrum',                'extensions': ['.z80', '.tap', '.sna', '.tzx']},
     # --- NEW SYSTEMS (added Feb 2026) ---
     # Atari
@@ -592,17 +592,61 @@ body {
     window.EJS_threads = false;  // Force non-threaded cores (avoids needing SharedArrayBuffer/COOP/COEP headers)
     window.EJS_CacheLimit = 0;
     window.EJS_startButtonName = 'Play {{TITLE}}';
-    window.EJS_disableLocalStorage = false;
+    window.EJS_disableLocalStorage = true;
     {{BIOS_SETUP}}
+
+    // Dedicated controls mapping: Arrow keys and Space for Joystick Port 2, unbinding all letters
+    window.EJS_defaultControls = {
+        0: {
+            0: {value: "space", value2: "BUTTON_2"},
+            1: {value: "", value2: ""},
+            2: {value: "", value2: ""},
+            3: {value: "enter", value2: "START"},
+            4: {value: "up arrow", value2: "DPAD_UP"},
+            5: {value: "down arrow", value2: "DPAD_DOWN"},
+            6: {value: "left arrow", value2: "DPAD_LEFT"},
+            7: {value: "right arrow", value2: "DPAD_RIGHT"},
+            8: {value: "space", value2: "BUTTON_1"},
+            9: {value: "", value2: ""},
+            10: {value: "", value2: ""},
+            11: {value: "", value2: ""},
+            12: {value: "", value2: ""},
+            13: {value: "", value2: ""},
+            14: {value: "", value2: ""},
+            15: {value: "", value2: ""},
+            16: {value: "", value2: ""},
+            17: {value: "", value2: ""},
+            18: {value: "", value2: ""},
+            19: {value: "", value2: ""},
+            20: {value: "", value2: ""},
+            21: {value: "", value2: ""},
+            22: {value: "", value2: ""},
+            23: {value: "", value2: ""},
+            24: {value: ""},
+            25: {value: ""},
+            26: {value: ""},
+            27: {}, 28: {}, 29: {}
+        },
+        1: {}, 2: {}, 3: {}
+    };
 
     window.EJS_ready = function() {
         setProgress(100, 'Ready!');
         setTimeout(function() {
             document.getElementById('loading-overlay').classList.add('hidden');
         }, 400);
+        if (window.EJS_emulator) {
+            window.EJS_emulator.changeSettingOption('keyboardInput', 'enabled');
+        }
     };
     window.EJS_onGameStart = function() {
         document.getElementById('loading-overlay').classList.add('hidden');
+        if (window.EJS_emulator) {
+            window.EJS_emulator.changeSettingOption('keyboardInput', 'enabled');
+            if (window.EJS_emulator.gameManager) {
+                window.EJS_emulator.gameManager.setKeyboardEnabled(true);
+            }
+        }
     };
 
     setProgress(30, 'Loading emulator engine...');
