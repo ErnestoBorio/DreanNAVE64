@@ -97,11 +97,9 @@ build_standard() {
     echo "==> Assembling $STD_UPPER PRG..."
     "$ACME_BIN" --cpu 6502 -f cbm "${ACME_EXTRA_FLAGS[@]}" --labeldump "$VS" --vicelabels "$LBL" -o "$TEMP_PRG" src/main.asm
 
-    # Keep base PRG file for NTSC
-    if [[ "$STD" == "ntsc" ]]; then
-        cp -f "$TEMP_PRG" "$FINAL_PRG"
-        echo "==> $STD_UPPER Base PRG created: $FINAL_PRG"
-    fi
+    # Keep PRG file
+    cp -f "$TEMP_PRG" "$FINAL_PRG"
+    echo "==> $STD_UPPER PRG created: $FINAL_PRG"
 
     # 2. Build D64 disk image with game PRG and default factory HIGHSCORES file
     echo "==> Generating default factory high scores for $STD_UPPER..."
@@ -126,15 +124,27 @@ if [[ "$DO_NTSC" -eq 1 ]]; then
     build_standard "ntsc"
 fi
 
+# 3. Package standalone browser HTML edition using portable-retro-games
+echo ""
+echo "==> Packaging standalone web edition (docs/index.html)..."
+if [[ -f "bin/dnave64_ntsc.prg" ]]; then
+    python3 tools/pack_html.py "bin/dnave64_ntsc.prg"
+elif [[ -f "bin/dnave64_pal.prg" ]]; then
+    python3 tools/pack_html.py "bin/dnave64_pal.prg"
+else
+    python3 tools/pack_html.py
+fi
+
 echo ""
 echo "=============================================================================="
-echo "==> Build complete! Generated deliverables in bin/:"
+echo "==> Build complete! Generated deliverables in bin/ and docs/:"
 if [[ "$DO_PAL" -eq 1 ]]; then
-    echo "    - PAL (50 Hz):  bin/dnave64_pal.d64"
+    echo "    - PAL (50 Hz):  bin/dnave64_pal.d64, bin/dnave64_pal.prg"
 fi
 if [[ "$DO_NTSC" -eq 1 ]]; then
     echo "    - NTSC (60 Hz): bin/dnave64_ntsc.d64, bin/dnave64_ntsc.prg"
 fi
+echo "    - Web Edition:  docs/index.html (standalone offline HTML)"
 if [[ "$DO_DEBUG" -eq 1 ]]; then
     echo "    (Compiled with -debug: Player invulnerable, DEBUG text rendered on HUD)"
 fi

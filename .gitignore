@@ -7,7 +7,6 @@ refes/
 # Build output binaries & map files
 bin/
 *.prg
-!docs/downloads/*.prg
 *.vs
 *.map
 
@@ -17,5 +16,8 @@ tools/*
 !tools/blank_disk.d64
 !tools/prg2tap.py
 !tools/generate_default_highscores.py
+!tools/pack_html.py
+!tools/packer/
+!tools/packer/**
 # IDE / editor settings
 .vscode/settings.json
