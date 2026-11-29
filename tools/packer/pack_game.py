@@ -57,7 +57,7 @@ SYSTEMS = {
     'segacd':    {'core': 'genesis_plus_gx',   'label': 'Sega CD / Mega CD',          'extensions': ['.cue', '.bin', '.chd'], 'bios': 'BIOS_CD_U.BIN'},
     # Tier 3 — Retro computers
     'c64':       {'core': 'vice_x64sc',        'label': 'Commodore 64',               'extensions': ['.d64', '.t64', '.prg', '.crt'],
-                  'core_options': {'vice_autostart': 'warp', 'vice_drive_true_emulation': 'disabled', 'vice_joyport': '2', 'keyboardInput': 'enabled'}},
+                  'core_options': {'vice_autostart': 'warp', 'vice_drive_true_emulation': 'disabled', 'vice_joyport': '2', 'keyboardInput': 'enabled', 'videoRotation': '3'}},
     'zxspectrum':{'core': 'fuse',              'label': 'ZX Spectrum',                'extensions': ['.z80', '.tap', '.sna', '.tzx']},
     # --- NEW SYSTEMS (added Feb 2026) ---
     # Atari
@@ -328,9 +328,52 @@ body {
     padding: 0 1rem;
 }
 .ld-credits a { color: #777; text-decoration: none; }
+.tate-btn {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 999999;
+    background: rgba(18, 18, 20, 0.88);
+    color: #00f0ff;
+    border: 1px solid rgba(0, 240, 255, 0.5);
+    border-radius: 20px;
+    padding: 7px 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6), 0 0 10px rgba(0, 240, 255, 0.25);
+    transition: all 0.2s ease;
+    user-select: none;
+    -webkit-user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.tate-btn:hover {
+    background: rgba(0, 240, 255, 0.2);
+    color: #fff;
+    border-color: #00f0ff;
+    box-shadow: 0 2px 15px rgba(0, 240, 255, 0.5);
+    transform: scale(1.04);
+}
+.tate-btn:active {
+    transform: scale(0.96);
+}
+.tate-btn.horizontal {
+    color: #aaa;
+    border-color: rgba(255, 255, 255, 0.25);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
 </style>
 </head>
 <body>
+<button id="tate-toggle-btn" class="tate-btn" title="Toggle TATE Mode (Rotated 90° CCW) / Horizontal Mode">
+    <span id="tate-icon">🔄</span> <span id="tate-label">TATE Mode</span>
+</button>
 <div id="loading-overlay">
     <div class="ld-title">{{TITLE}}</div>
     <div class="ld-system">{{SYSTEM_LABEL}}</div>
@@ -413,7 +456,7 @@ body {
         }
     }
     // Stub version.json to prevent CDN fetch
-    window.EJS_paths['version.json'] = b64toBlobUrl(btoa('{}'), 'application/json');
+    window.EJS_paths['version.json'] = b64toBlobUrl(btoa('{"version":"4.2.3","current_version":"4.2.3"}'), 'application/json');
 
     // ═══════════════════════════════════════════════════════════
     //  LAYER 2: <script> tag interception
@@ -492,8 +535,12 @@ body {
         }
 
         // Stub metadata requests
-        if (url.indexOf('version.json') !== -1 || url.indexOf('localization/') !== -1 ||
-            url.indexOf('cores/reports/') !== -1) {
+        if (url.indexOf('version.json') !== -1) {
+            return Promise.resolve(new Response('{"version":"4.2.3","current_version":"4.2.3"}', {
+                status: 200, headers: { 'Content-Type': 'application/json' }
+            }));
+        }
+        if (url.indexOf('localization/') !== -1 || url.indexOf('cores/reports/') !== -1) {
             return Promise.resolve(new Response('{}', {
                 status: 200, headers: { 'Content-Type': 'application/json' }
             }));
@@ -559,8 +606,22 @@ body {
         }
 
         // Stub metadata
-        if (url.indexOf('version.json') !== -1 || url.indexOf('cores/reports/') !== -1 ||
-            url.indexOf('localization/') !== -1) {
+        if (url.indexOf('version.json') !== -1) {
+            var self = this;
+            var respStr = '{"version":"4.2.3","current_version":"4.2.3"}';
+            Object.defineProperty(self, 'readyState', { get: function() { return 4; }, configurable: true });
+            Object.defineProperty(self, 'status', { get: function() { return 200; }, configurable: true });
+            Object.defineProperty(self, 'response', { get: function() { return respStr; }, configurable: true });
+            Object.defineProperty(self, 'responseText', { get: function() { return respStr; }, configurable: true });
+            setTimeout(function() {
+                self.dispatchEvent(new Event('load'));
+                if (self.onload) self.onload();
+                if (self.onreadystatechange) self.onreadystatechange();
+            }, 10);
+            return;
+        }
+
+        if (url.indexOf('cores/reports/') !== -1 || url.indexOf('localization/') !== -1) {
             var self = this;
             Object.defineProperty(self, 'readyState', { get: function() { return 4; }, configurable: true });
             Object.defineProperty(self, 'status', { get: function() { return 200; }, configurable: true });
@@ -630,23 +691,70 @@ body {
         1: {}, 2: {}, 3: {}
     };
 
+    var isTateMode = true; // Default to TATE Mode (rotated 90° CCW / on its left side)
+
+    function updateTateUI() {
+        var label = document.getElementById('tate-label');
+        var btn = document.getElementById('tate-toggle-btn');
+        if (btn && label) {
+            if (isTateMode) {
+                label.textContent = 'TATE Mode';
+                btn.classList.remove('horizontal');
+                btn.title = 'Current: TATE (Rotated 90° CCW). Click to switch to Horizontal.';
+            } else {
+                label.textContent = 'Horizontal Mode';
+                btn.classList.add('horizontal');
+                btn.title = 'Current: Horizontal C64. Click to switch to TATE (Rotated).';
+            }
+        }
+    }
+
+    window.toggleTateMode = function() {
+        isTateMode = !isTateMode;
+        var rot = isTateMode ? 3 : 0;
+        if (window.EJS_emulator) {
+            if (typeof window.EJS_emulator.changeSettingOption === 'function') {
+                window.EJS_emulator.changeSettingOption('videoRotation', String(rot));
+            }
+            if (window.EJS_emulator.gameManager) {
+                try {
+                    window.EJS_emulator.gameManager.setVideoRotation(rot);
+                } catch(e) {
+                    console.warn('Could not set video rotation:', e);
+                }
+            }
+        }
+        updateTateUI();
+    };
+
+    window.addEventListener('DOMContentLoaded', function() {
+        var btn = document.getElementById('tate-toggle-btn');
+        if (btn) {
+            btn.addEventListener('click', window.toggleTateMode);
+        }
+        updateTateUI();
+    });
+
     window.EJS_ready = function() {
         setProgress(100, 'Ready!');
         setTimeout(function() {
             document.getElementById('loading-overlay').classList.add('hidden');
         }, 400);
-        if (window.EJS_emulator) {
-            window.EJS_emulator.changeSettingOption('keyboardInput', 'enabled');
-        }
+        updateTateUI();
     };
     window.EJS_onGameStart = function() {
         document.getElementById('loading-overlay').classList.add('hidden');
         if (window.EJS_emulator) {
-            window.EJS_emulator.changeSettingOption('keyboardInput', 'enabled');
+            if (typeof window.EJS_emulator.changeSettingOption === 'function') {
+                window.EJS_emulator.changeSettingOption('keyboardInput', 'enabled');
+                window.EJS_emulator.changeSettingOption('videoRotation', isTateMode ? '3' : '0');
+            }
             if (window.EJS_emulator.gameManager) {
                 window.EJS_emulator.gameManager.setKeyboardEnabled(true);
+                window.EJS_emulator.gameManager.setVideoRotation(isTateMode ? 3 : 0);
             }
         }
+        updateTateUI();
     };
 
     setProgress(30, 'Loading emulator engine...');
