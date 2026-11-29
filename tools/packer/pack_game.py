@@ -57,7 +57,7 @@ SYSTEMS = {
     'segacd':    {'core': 'genesis_plus_gx',   'label': 'Sega CD / Mega CD',          'extensions': ['.cue', '.bin', '.chd'], 'bios': 'BIOS_CD_U.BIN'},
     # Tier 3 — Retro computers
     'c64':       {'core': 'vice_x64sc',        'label': 'Commodore 64',               'extensions': ['.d64', '.t64', '.prg', '.crt'],
-                  'core_options': {'vice_autostart': 'warp', 'vice_drive_true_emulation': 'disabled', 'vice_joyport': '2', 'keyboardInput': 'enabled', 'videoRotation': '3'}},
+                  'core_options': {'vice_autostart': 'warp', 'vice_drive_true_emulation': 'disabled', 'vice_joyport': '2', 'keyboardInput': 'enabled', 'videoRotation': '1'}},
     'zxspectrum':{'core': 'fuse',              'label': 'ZX Spectrum',                'extensions': ['.z80', '.tap', '.sna', '.tzx']},
     # --- NEW SYSTEMS (added Feb 2026) ---
     # Atari
@@ -711,7 +711,7 @@ body {
 
     window.toggleTateMode = function() {
         isTateMode = !isTateMode;
-        var rot = isTateMode ? 3 : 0;
+        var rot = isTateMode ? 1 : 0;
         if (window.EJS_emulator) {
             if (typeof window.EJS_emulator.changeSettingOption === 'function') {
                 window.EJS_emulator.changeSettingOption('videoRotation', String(rot));
@@ -747,11 +747,11 @@ body {
         if (window.EJS_emulator) {
             if (typeof window.EJS_emulator.changeSettingOption === 'function') {
                 window.EJS_emulator.changeSettingOption('keyboardInput', 'enabled');
-                window.EJS_emulator.changeSettingOption('videoRotation', isTateMode ? '3' : '0');
+                window.EJS_emulator.changeSettingOption('videoRotation', isTateMode ? '1' : '0');
             }
             if (window.EJS_emulator.gameManager) {
                 window.EJS_emulator.gameManager.setKeyboardEnabled(true);
-                window.EJS_emulator.gameManager.setVideoRotation(isTateMode ? 3 : 0);
+                window.EJS_emulator.gameManager.setVideoRotation(isTateMode ? 1 : 0);
             }
         }
         updateTateUI();
