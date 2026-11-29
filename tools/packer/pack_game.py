@@ -57,7 +57,7 @@ SYSTEMS = {
     'segacd':    {'core': 'genesis_plus_gx',   'label': 'Sega CD / Mega CD',          'extensions': ['.cue', '.bin', '.chd'], 'bios': 'BIOS_CD_U.BIN'},
     # Tier 3 — Retro computers
     'c64':       {'core': 'vice_x64sc',        'label': 'Commodore 64',               'extensions': ['.d64', '.t64', '.prg', '.crt'],
-                  'core_options': {'vice_autostart': 'warp', 'vice_drive_true_emulation': 'disabled', 'vice_joyport': '2', 'keyboardInput': 'enabled', 'videoRotation': '3'}},
+                  'core_options': {'vice_autostart': 'warp', 'vice_drive_true_emulation': 'disabled', 'vice_joyport': '2', 'keyboardInput': 'enabled', 'videoRotation': '1'}},
     'zxspectrum':{'core': 'fuse',              'label': 'ZX Spectrum',                'extensions': ['.z80', '.tap', '.sna', '.tzx']},
     # --- NEW SYSTEMS (added Feb 2026) ---
     # Atari
@@ -659,12 +659,12 @@ body {
         if (window.EJS_emulator) {
             if (typeof window.EJS_emulator.changeSettingOption === 'function') {
                 window.EJS_emulator.changeSettingOption('keyboardInput', 'enabled');
-                window.EJS_emulator.changeSettingOption('videoRotation', '3');
+                window.EJS_emulator.changeSettingOption('videoRotation', '1');
             }
             if (window.EJS_emulator.gameManager) {
                 window.EJS_emulator.gameManager.setKeyboardEnabled(true);
                 try {
-                    window.EJS_emulator.gameManager.setVideoRotation(3);
+                    window.EJS_emulator.gameManager.setVideoRotation(1);
                 } catch(e) {
                     console.warn('Could not set video rotation:', e);
                 }
@@ -708,7 +708,7 @@ window.EJS_core = '{{CORE_NAME}}';
     config.disableLocalStorage = window.EJS_disableLocalStorage;
     config.threads = window.EJS_threads;
     config.shaders = Object.assign({}, window.EJS_SHADERS, window.EJS_shaders ? window.EJS_shaders : {});
-    config.videoRotation = 3;
+    config.videoRotation = 1;
 
     window.EJS_emulator = new EmulatorJS(EJS_player, config);
 
