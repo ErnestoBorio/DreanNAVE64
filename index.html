@@ -419,12 +419,12 @@ body {
         if (window.EJS_emulator) {
             if (typeof window.EJS_emulator.changeSettingOption === 'function') {
                 window.EJS_emulator.changeSettingOption('keyboardInput', 'enabled');
-                window.EJS_emulator.changeSettingOption('videoRotation', '3');
+                window.EJS_emulator.changeSettingOption('videoRotation', '1');
             }
             if (window.EJS_emulator.gameManager) {
                 window.EJS_emulator.gameManager.setKeyboardEnabled(true);
                 try {
-                    window.EJS_emulator.gameManager.setVideoRotation(3);
+                    window.EJS_emulator.gameManager.setVideoRotation(1);
                 } catch(e) {
                     console.warn('Could not set video rotation:', e);
                 }
@@ -439,7 +439,7 @@ window.EJS_core = 'vice_x64sc';
 
 <!-- Core options for autorun (injected by packer) -->
 <script>
-    window.EJS_defaultOptions = {"vice_autostart": "warp", "vice_drive_true_emulation": "disabled", "vice_joyport": "2", "keyboardInput": "enabled", "videoRotation": "3"};
+    window.EJS_defaultOptions = {"vice_autostart": "warp", "vice_drive_true_emulation": "disabled", "vice_joyport": "2", "keyboardInput": "enabled", "videoRotation": "1"};
 </script>
 
 <!-- EmulatorJS Engine (emulator.min.js) — embedded inline -->
@@ -470,7 +470,7 @@ class EJS_STORAGE{constructor(t,e){this.dbName=t,this.storeName=e}addFileToDB(t,
     config.disableLocalStorage = window.EJS_disableLocalStorage;
     config.threads = window.EJS_threads;
     config.shaders = Object.assign({}, window.EJS_SHADERS, window.EJS_shaders ? window.EJS_shaders : {});
-    config.videoRotation = 3;
+    config.videoRotation = 1;
 
     window.EJS_emulator = new EmulatorJS(EJS_player, config);
 
