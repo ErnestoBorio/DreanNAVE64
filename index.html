@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Drean NAVE 64 — Arcade Shoot-'em-Up for Commodore 64</title>
+  <meta name="description" content="Drean NAVE 64 is a high-octane horizontal/TATE arcade shoot-'em-up written in pure 6502 Assembly for the Commodore 64 and Drean Commodore 64. Tribute to Videogamo's NAVE arcade machine.">
+  <meta name="theme-color" content="#0a0a12">
+
+  <!-- OpenGraph / Social Sharing -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ernestoborio.github.io/DreanNAVE64/">
+  <meta property="og:title" content="Drean NAVE 64 — Commodore 64 Arcade Shmup">
+  <meta property="og:description" content="High-octane TATE arcade shoot-'em-up in pure 6502 Assembly for Commodore 64. Dual PAL/NTSC engine, 5-tier ship evolution, and authentic 1541 disk persistence.">
+  <meta property="og:image" content="https://ernestoborio.github.io/DreanNAVE64/images/title_screen.png">
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Share+Tech+Mono&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" type="image/png" href="images/drean_logo.png">
+</head>
+<body>
+  <div class="crt-overlay" aria-hidden="true"></div>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- Header & Navigation -->
+  <header class="site-header">
+    <div class="container nav-container">
+      <a href="#hero" class="brand-link" aria-label="Drean NAVE 64 Home">
+        <img src="images/drean_logo.png" alt="Drean Commodore Logo" class="brand-logo" width="32" height="60">
+        <div class="brand-text">
+          <span class="brand-title">DREAN NAVE 64</span>
+          <span class="brand-subtitle">COMMODORE 64 ARCADE DEMAKE</span>
+        </div>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary Navigation">
+        <ul class="nav-list">
+          <li><a href="#features" class="nav-link">Features</a></li>
+          <li><a href="#evolution" class="nav-link">Ship Tiers</a></li>
+          <li><a href="#controls" class="nav-link">Controls</a></li>
+          <li><a href="#specs" class="nav-link">Tech Specs</a></li>
+          <li><a href="#downloads" class="nav-link nav-cta">Downloads</a></li>
+          <li>
+            <a href="https://github.com/ErnestoBorio/DreanNAVE64" class="nav-link github-icon-link" target="_blank" rel="noopener noreferrer" aria-label="GitHub Repository">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
+              </svg>
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero Section -->
+    <section id="hero" class="hero-section">
+      <div class="container hero-container">
+        <div class="hero-copy">
+          <div class="version-badge-group">
+            <span class="badge badge-primary">VERSION 1.1</span>
+            <span class="badge badge-accent">PURE 6502 ASM</span>
+            <span class="badge badge-subtle">PAL 50Hz &amp; NTSC 60Hz</span>
+          </div>
+
+          <h1 class="hero-title">
+            THE ARCADE LEGEND DEMADE FOR <span class="text-neon-cyan">COMMODORE 64</span>
+          </h1>
+
+          <p class="hero-description">
+            A relentless horizontal/TATE arcade shoot-'em-up honoring Videogamo Inc.'s iconic
+            <strong>NAVE</strong>. Handcrafted in 100% pure 6502 machine code for both original
+            Commodore 64 hardware and the historic Argentine Drean Commodore 64.
+          </p>
+
+          <div class="hero-actions">
+            <a href="#downloads" class="btn btn-primary">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+              Download D64 / PRG
+            </a>
+            <a href="#controls" class="btn btn-secondary">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              Controls &amp; TATE Setup
+            </a>
+          </div>
+
+          <div class="hero-stats">
+            <div class="stat-item">
+              <span class="stat-value">50 PX</span>
+              <span class="stat-label">Swept-Box Laser Speed</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-value">5 TIERS</span>
+              <span class="stat-label">Ship Weapon Evolution</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-value">1541</span>
+              <span class="stat-label">Auto Disk High Scores</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Arcade CRT Cabinet Display -->
+        <div class="hero-display">
+          <div class="arcade-bezel">
+            <div class="bezel-header">
+              <span class="crt-indicator crt-live">LIVE RASTER</span>
+              <span class="crt-title">DREAN C64 VIC-II</span>
+              <div class="crt-controls">
+                <button id="toggle-screen-btn" class="crt-btn" title="Toggle between Game Simulation and Hi-Res Title Screen">SWITCH VIEW</button>
+                <button id="toggle-crt-btn" class="crt-btn" title="Toggle CRT Scanline Effect">SCANLINES</button>
+              </div>
+            </div>
+
+            <div class="screen-wrapper tate-mode" id="screen-container">
+              <!-- Canvas for simulated starfield and arcade gameplay -->
+              <canvas id="game-canvas" width="200" height="320" aria-label="Animated Drean NAVE 64 TATE arcade simulation"></canvas>
+              <!-- Real high-res title screen image -->
+              <img id="title-preview-img" src="images/title_screen.png" alt="Drean NAVE 64 C64 Title Screen in vertical TATE orientation" class="title-preview hidden">
+            </div>
+
+            <div class="bezel-footer">
+              <span class="bezel-label">TATE ROTATION: 90° CCW</span>
+              <span class="bezel-audio">SID: 8580 "RHYTHM IS A DANCER"</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- About & Arcade Tribute -->
+    <section id="about" class="about-section">
+      <div class="container">
+        <div class="section-header text-center">
+          <span class="section-tag">HERITAGE &amp; TRIBUTE</span>
+          <h2 class="section-title">FROM THE UNIQUE ARCADE TO THE 8-BIT LEGEND</h2>
+        </div>
+
+        <div class="about-grid">
+          <div class="about-card">
+            <img src="images/arcade_screen_01.png" alt="Original NAVE Arcade machine gameplay screenshot" class="card-img" loading="lazy">
+            <div class="card-body">
+              <h3>The Arcade Phenom: NAVE</h3>
+              <p>
+                Created in Buenos Aires by <strong>Videogamo Inc.</strong> (Hernán Saez &amp; Máximo Balestrini),
+                <em>NAVE</em> travels the world as a singular, custom arcade cabinet. It is a grueling,
+                pure-reflex horizontal shoot-'em-up designed for vertical monitors, featuring monochromatic
+                pixel art, intense survival waves, and the infectious SID-inspired rhythm of "Rhythm Is a Dancer".
+              </p>
+            </div>
+          </div>
+
+          <div class="about-card">
+            <img src="images/c64dir.jpg" alt="Commodore 64 1541 Disk Directory High Score Screen" class="card-img" loading="lazy">
+            <div class="card-body">
+              <h3>The 6502 Demake: Drean NAVE 64</h3>
+              <p>
+                Engineered in raw 6502 assembly by Ernesto Borio (<strong>@petruza</strong>), this project brings
+                the full arcade experience to the Commodore 64 and Drean Commodore 64. Featuring cycle-exact
+                raster splits, fine-scrolled starfield at scanline 58/59, multi-speed swept-box laser collisions,
+                and disk directory high-score saving to real 1541 drives.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Key Features -->
+    <section id="features" class="features-section">
+      <div class="container">
+        <div class="section-header text-center">
+          <span class="section-tag">ENGINE ARCHITECTURE</span>
+          <h2 class="section-title">BUILT FOR SPEED &amp; CYCLE-ACCURACY</h2>
+        </div>
+
+        <div class="features-grid">
+          <div class="feature-item">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="14" r="4"/><line x1="12" y1="6" x2="12.01" y2="6"/></svg>
+            </div>
+            <h3>Authentic Arcade TATE Mode</h3>
+            <p>Designed from the ground up for 90° counter-clockwise rotated screens. Optimized coordinate math and HUD layout mirror the true arcade cabinet feel.</p>
+          </div>
+
+          <div class="feature-item">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+            <h3>Dual PAL / NTSC Dual Engine</h3>
+            <p>Independent timing calibration for PAL 50Hz (312 raster lines) and NTSC 60Hz (263 lines). Music tempo, starfield scroll cadence, and enemy wave spawn rates stay locked across both worlds.</p>
+          </div>
+
+          <div class="feature-item">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
+            <h3>Zero-Clipping Swept Collisions</h3>
+            <p>Custom 50-pixel-per-frame swept-box collision detection algorithms. Ultra-high-speed player and enemy lasers never tunnel or pass through targets unnoticed.</p>
+          </div>
+
+          <div class="feature-item">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            </div>
+            <h3>1541 Disk Directory High Scores</h3>
+            <p>Top 10 leaderboard formatted as a live Commodore 64 disk directory (<code>609 BLOCKS FREE.</code> with blinking cursor). Automatically reads and writes to physical Drive 8 via kernal disk channels.</p>
+          </div>
+
+          <div class="feature-item">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+            </div>
+            <h3>Dual Raster Split &amp; Fine Scrolling</h3>
+            <p>Jitter-free split right after scanline 58/59: static top HUD row (energy gauge, score, timer) coupled with smooth 4-pixel/frame multi-plane starfield fine-scrolling across all 40 columns.</p>
+          </div>
+
+          <div class="feature-item">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            </div>
+            <h3>Full SID Sound Engine</h3>
+            <p>Full 3-voice SID sound driver pumping punchy arcade laser fire, shields, smart bombs, and the iconic "Rhythm Is a Dancer" chiptune soundtrack.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5-Tier Ship Evolution & Pickups -->
+    <section id="evolution" class="evolution-section">
+      <div class="container">
+        <div class="section-header text-center">
+          <span class="section-tag">ARMORY &amp; POWERUPS</span>
+          <h2 class="section-title">5-TIER SHIP EVOLUTION</h2>
+          <p class="section-subtitle">Collect <code>[P]</code> powerups to upgrade your hull and firepower. Max level grants full shield restoration.</p>
+        </div>
+
+        <div class="tiers-container">
+          <div class="tier-card">
+            <div class="tier-badge">PHASE 1</div>
+            <h4>SCOUT BLASTER</h4>
+            <div class="tier-stats">5 HP &bull; Single Laser</div>
+            <p>Agile single blaster with rapid forward fire. Reliable and nimble for dodging dense drone waves.</p>
+          </div>
+
+          <div class="tier-card">
+            <div class="tier-badge">PHASE 2</div>
+            <h4>TWIN CANNON</h4>
+            <div class="tier-stats">5 HP &bull; Dual Lasers</div>
+            <p>Dual parallel laser cannons providing wider corridor clearance through sinusoidal drone formations.</p>
+          </div>
+
+          <div class="tier-card">
+            <div class="tier-badge">PHASE 3</div>
+            <h4>SPREAD VANGUARD</h4>
+            <div class="tier-stats">5 HP &bull; 3-Way Spread</div>
+            <p>Triple angled spread shot covering the upper, center, and lower vectors to neutralize flankers.</p>
+          </div>
+
+          <div class="tier-card tier-highlight">
+            <div class="tier-badge">PHASE 4</div>
+            <h4>HEAVY CRUISER</h4>
+            <div class="tier-stats">5 HP &bull; Hardware Double Cannons</div>
+            <p>Heavy chassis with hardware-scaled double cannons dealing intensified per-hit kinetic damage.</p>
+          </div>
+
+          <div class="tier-card tier-highlight">
+            <div class="tier-badge">PHASE 5</div>
+            <h4>DREADNOUGHT</h4>
+            <div class="tier-stats">5 HP &bull; Triple Artillery</div>
+            <p>The ultimate evolution: hardware-scaled triple devastating artillery annihilating elite battleships.</p>
+          </div>
+        </div>
+
+        <!-- Pickups Guide -->
+        <div class="pickups-grid">
+          <div class="pickup-card">
+            <div class="pickup-glyph glyph-power">[ P ]</div>
+            <div>
+              <h4>Power Evolution</h4>
+              <p>Upgrades the ship's weapon system to the next phase. At Phase 5, instantly repairs your shields back to 100% (5 HP).</p>
+            </div>
+          </div>
+
+          <div class="pickup-card">
+            <div class="pickup-glyph glyph-bomb">[ B ]</div>
+            <div>
+              <h4>Smart Bomb</h4>
+              <p>Triggers a screen-clearing kinetic shockwave that eradicates all active enemies, cancels bullet sprays, and deals 3 HP to bosses.</p>
+            </div>
+          </div>
+
+          <div class="pickup-card">
+            <div class="pickup-glyph glyph-energy">[ E ]</div>
+            <div>
+              <h4>Energy Shield</h4>
+              <p>Instantly repairs +1 HP of damage to your defensive forcefield, providing crucial breathing room in boss encounters.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controls & TATE Setup -->
+    <section id="controls" class="controls-section">
+      <div class="container">
+        <div class="section-header text-center">
+          <span class="section-tag">FLIGHT MANUAL</span>
+          <h2 class="section-title">CONTROLS &amp; TATE SETUP</h2>
+        </div>
+
+        <div class="controls-grid">
+          <div class="controls-panel">
+            <h3>Arcade Controls (Joystick Port 2 &amp; Keyboard)</h3>
+            <div class="table-responsive">
+              <table class="controls-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Action (TATE Mode)</th>
+                    <th scope="col">Joystick (Port 2)</th>
+                    <th scope="col">Keyboard</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Move Forward (Up)</strong></td>
+                    <td>Up</td>
+                    <td><kbd>U</kbd></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Move Backward (Down)</strong></td>
+                    <td>Down</td>
+                    <td><kbd>K</kbd></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Move Left</strong></td>
+                    <td>Left</td>
+                    <td><kbd>H</kbd></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Move Right</strong></td>
+                    <td>Right</td>
+                    <td><kbd>J</kbd></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Fire Primary Weapon</strong></td>
+                    <td>Fire Button</td>
+                    <td><kbd>Space</kbd> / <kbd>Shift</kbd></td>
+                  </tr>
+                  <tr>
+                    <td><strong>High Score Initials</strong></td>
+                    <td>&mdash;</td>
+                    <td><kbd>A</kbd>&ndash;<kbd>Z</kbd>, <kbd>DEL</kbd>, <kbd>RETURN</kbd></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="tate-guide-panel">
+            <h3>How to Play in TATE Mode</h3>
+            <ul class="tate-steps">
+              <li>
+                <span class="step-num">1</span>
+                <div>
+                  <strong>Rotatable Monitor or TV:</strong>
+                  <p>Physically rotate your CRT or display 90° counter-clockwise so the right side rests at the bottom.</p>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">2</span>
+                <div>
+                  <strong>Emulator Rotation (VICE / RetroArch):</strong>
+                  <p>In VICE or RetroArch, enable Video $\rightarrow$ Rotation: 270° (or 90° CCW) to play directly on standard landscape monitors.</p>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">3</span>
+                <div>
+                  <strong>High Score Initials:</strong>
+                  <p>Top 10 scores are saved automatically to <code>HIGHSCORES</code> on disk device 8. Blank names default to <code>♦♦♦</code>.</p>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Technical Specs & Memory Map -->
+    <section id="specs" class="specs-section">
+      <div class="container">
+        <div class="section-header text-center">
+          <span class="section-tag">HARDWARE ARCHITECTURE</span>
+          <h2 class="section-title">COMMODORE 64 MEMORY MAP</h2>
+          <p class="section-subtitle">Strict zero-stack-corruption conventions and manual bank switching across VIC-II Banks 0 &amp; 2.</p>
+        </div>
+
+        <div class="table-responsive">
+          <table class="memory-table">
+            <thead>
+              <tr>
+                <th scope="col">Memory Range</th>
+                <th scope="col">Bytes</th>
+                <th scope="col">Allocation &amp; Subsystem</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>$0801 &ndash; $080D</code></td>
+                <td>13 B</td>
+                <td>C64 BASIC Stub Header (<code>10 SYS 2064</code>)</td>
+              </tr>
+              <tr>
+                <td><code>$0810 &ndash; $27FF</code></td>
+                <td>8,176 B</td>
+                <td>Core Assembly Engine (Main loop, IRQ lines 45/59, Starfield, Collisions, HUD)</td>
+              </tr>
+              <tr>
+                <td><code>$2800 &ndash; $2FFF</code></td>
+                <td>2,048 B</td>
+                <td>Custom Starfield &amp; HUD Character Set</td>
+              </tr>
+              <tr>
+                <td><code>$3000 &ndash; $35FF</code></td>
+                <td>1,536 B</td>
+                <td>Hardware Sprite Data (Player, Weapons, Enemies, Explosions, Pickups)</td>
+              </tr>
+              <tr>
+                <td><code>$3600 &ndash; $5551</code></td>
+                <td>8,018 B</td>
+                <td>Gameplay Engine (Enemies AI, Wave formations, Powerups, Gamestate machine)</td>
+              </tr>
+              <tr>
+                <td><code>$5552 &ndash; $7491</code></td>
+                <td>8,000 B</td>
+                <td>Pre-Baked Hi-Res Title Screen Bitmap (VIC-II Bank 1/2)</td>
+              </tr>
+              <tr>
+                <td><code>$8000 &ndash; $83E7</code></td>
+                <td>1,000 B</td>
+                <td>Hi-Res Title Screen Screen RAM (VIC-II Bank 2)</td>
+              </tr>
+              <tr>
+                <td><code>$8400 &ndash; $8DFF</code></td>
+                <td>2,560 B</td>
+                <td>High Scores Table Subsystem &amp; Drive 8 Disk Persistence Logic</td>
+              </tr>
+              <tr>
+                <td><code>$8E00 &ndash; $9BFF</code></td>
+                <td>3,584 B</td>
+                <td>SID Sound Engine &amp; "Rhythm Is a Dancer" Multi-Voice Music Driver</td>
+              </tr>
+              <tr>
+                <td><code>$A000 &ndash; $BF3F</code></td>
+                <td>8,000 B</td>
+                <td>VIC-II Hi-Res Title Display Bitmap RAM</td>
+              </tr>
+              <tr>
+                <td><code>$D800 &ndash; $DBE7</code></td>
+                <td>1,000 B</td>
+                <td>Color RAM</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Downloads Section -->
+    <section id="downloads" class="downloads-section">
+      <div class="container text-center">
+        <span class="section-tag">PLAY NOW</span>
+        <h2 class="section-title">DOWNLOAD DELIVERABLES</h2>
+        <p class="section-subtitle">Ready to run on real hardware (1541 Ultimate, Kung Fu Flash, SD2IEC) or any Commodore 64 emulator.</p>
+
+        <div class="downloads-grid">
+          <div class="download-card">
+            <div class="dl-badge">RECOMMENDED (EU / SA)</div>
+            <h3>PAL Edition (50 Hz)</h3>
+            <p class="dl-desc">Calibrated for European and South American PAL C64 and Drean Commodore 64 hardware at 50 FPS.</p>
+            <div class="dl-meta">
+              <span>Format: <strong>1541 .D64</strong></span>
+              <span>Size: <strong>171 KB</strong></span>
+            </div>
+            <a href="downloads/dnave64_pal_v1.1.d64" download class="btn btn-primary btn-full">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+              Download PAL D64 (v1.1)
+            </a>
+          </div>
+
+          <div class="download-card dl-featured">
+            <div class="dl-badge dl-badge-hot">RECOMMENDED (US / JP)</div>
+            <h3>NTSC Edition (60 Hz)</h3>
+            <p class="dl-desc">Calibrated for North American and Japanese NTSC C64 hardware with 60 FPS cadence and SID sync.</p>
+            <div class="dl-meta">
+              <span>Format: <strong>1541 .D64</strong></span>
+              <span>Size: <strong>171 KB</strong></span>
+            </div>
+            <a href="downloads/dnave64_ntsc_v1.1.d64" download class="btn btn-primary btn-full">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+              Download NTSC D64 (v1.1)
+            </a>
+          </div>
+
+          <div class="download-card">
+            <div class="dl-badge">STANDALONE PROGRAM</div>
+            <h3>NTSC PRG Binary</h3>
+            <p class="dl-desc">Single-file executable for quick drag-and-drop loading in emulators or direct tape/cartridge injection.</p>
+            <div class="dl-meta">
+              <span>Format: <strong>.PRG Executable</strong></span>
+              <span>Size: <strong>35 KB</strong></span>
+            </div>
+            <a href="downloads/dnave64_ntsc_v1.1.prg" download class="btn btn-secondary btn-full">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+              Download NTSC PRG (v1.1)
+            </a>
+          </div>
+        </div>
+
+        <!-- Terminal Quickstart -->
+        <div class="quickstart-box">
+          <h4>BUILD FROM SOURCE</h4>
+          <p>Clone the repository and compile using the open-source ACME cross-assembler:</p>
+          <div class="code-block-wrapper">
+            <pre><code><span class="cmd-prompt">$</span> git clone https://github.com/ErnestoBorio/DreanNAVE64.git
+<span class="cmd-prompt">$</span> cd DreanNAVE64
+<span class="cmd-prompt">$</span> ./build.sh --all
+<span class="cmd-prompt">$</span> ./run_vice.sh</code></pre>
+            <button id="copy-code-btn" class="copy-btn" title="Copy commands to clipboard">COPY</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-container">
+      <div class="footer-col">
+        <div class="footer-brand">
+          <img src="images/drean_logo.png" alt="Drean Logo" width="24" height="45">
+          <span>DREAN NAVE 64</span>
+        </div>
+        <p class="footer-desc">
+          An homage to the classic Argentine Drean Commodore 64 and Videogamo's arcade masterpiece.
+        </p>
+      </div>
+
+      <div class="footer-col">
+        <h4>CREDITS &amp; ACKNOWLEDGMENTS</h4>
+        <ul class="credits-list">
+          <li><strong>Original Arcade Design:</strong> <a href="https://videogamo.com/" target="_blank" rel="noopener noreferrer">Videogamo Inc.</a> (Hernán Saez &amp; Máximo Balestrini)</li>
+          <li><strong>C64 Demake &amp; Assembly:</strong> Ernesto Borio (<a href="https://github.com/petruza" target="_blank" rel="noopener noreferrer">@petruza</a>)</li>
+          <li><strong>Soundtrack:</strong> 3-voice SID rendition of <em>"Rhythm Is a Dancer"</em></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4>LINKS</h4>
+        <ul class="footer-links">
+          <li><a href="https://github.com/ErnestoBorio/DreanNAVE64" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
+          <li><a href="https://github.com/ErnestoBorio/DreanNAVE64/releases" target="_blank" rel="noopener noreferrer">Releases &amp; Changelog</a></li>
+          <li><a href="https://github.com/ErnestoBorio/DreanNAVE64/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a></li>
+          <li><a href="https://en.wikipedia.org/wiki/Commodore_64" target="_blank" rel="noopener noreferrer">Commodore 64 Wikipedia</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <div class="container text-center">
+        <p>&copy; 2026 Ernesto Borio &bull; Drean NAVE 64 is an open-source non-commercial tribute.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
