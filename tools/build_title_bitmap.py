@@ -188,7 +188,10 @@ def main():
     # 6. "PRESS FIRE TO START" at Column 8, Rows 3..21 (19 chars, centered: (25-19)//2 = 3)
     draw_string(8, 3, str_to_codes('PRESS FIRE TO START'))
 
-    # 7. Version label (e.g. "v1.1") in down-right corner using small 3x5 micro font
+    # 7. "DREAN64.ITCH.IO" at Column 1, Rows 5..19 (15 chars, centered: (25-15)//2 = 5)
+    draw_string(1, 5, str_to_codes('DREAN64.ITCH.IO'))
+
+    # 8. Version label (e.g. "v1.1") in down-right corner using small 3x5 micro font
     version_file = os.path.join(repo_root, 'VERSION')
     version_str = '1.1'
     if os.path.isfile(version_file):
