@@ -22,8 +22,8 @@ def find_prg():
 
     # Search candidates in bin/
     candidates = [
-        os.path.join(REPO_ROOT, "bin", "dnave64_ntsc.prg"),
         os.path.join(REPO_ROOT, "bin", "dnave64_pal.prg"),
+        os.path.join(REPO_ROOT, "bin", "dnave64_ntsc.prg"),
     ]
     for c in candidates:
         if os.path.isfile(c):
