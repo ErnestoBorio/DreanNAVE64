@@ -93,6 +93,7 @@ build_standard() {
     local FINAL_PRG="bin/dnave64_${STD}.prg"
     local VERSIONED_PRG="bin/dnave64_${STD}_v${GAME_VERSION}.prg"
     local D64="bin/dnave64_${STD}.d64"
+    local VERSIONED_D64="bin/dnave64_${STD}_v${GAME_VERSION}.d64"
     local VS="bin/dnave64_${STD}.vs"
     local LBL="bin/dnave64_${STD}.lbl"
     local DEFAULT_HISCORES_PRG="bin/.tmp_highscores_${STD}.prg"
@@ -118,7 +119,8 @@ build_standard() {
 
     # Clean up temporary files
     rm -f "$TEMP_PRG" "$DEFAULT_HISCORES_PRG"
-    echo "==> $STD_UPPER Disk image created: $D64"
+    cp -f "$D64" "$VERSIONED_D64"
+    echo "==> $STD_UPPER Disk image created: $D64 & $VERSIONED_D64"
 }
 
 if [[ "$DO_PAL" -eq 1 ]]; then
@@ -144,10 +146,10 @@ echo ""
 echo "=============================================================================="
 echo "==> Build complete! Generated deliverables in bin/ and docs/:"
 if [[ "$DO_PAL" -eq 1 ]]; then
-    echo "    - PAL (50 Hz):  bin/dnave64_pal.d64, bin/dnave64_pal.prg, bin/dnave64_pal_v${GAME_VERSION}.prg"
+    echo "    - PAL (50 Hz):  bin/dnave64_pal.d64, bin/dnave64_pal_v${GAME_VERSION}.d64, bin/dnave64_pal.prg, bin/dnave64_pal_v${GAME_VERSION}.prg"
 fi
 if [[ "$DO_NTSC" -eq 1 ]]; then
-    echo "    - NTSC (60 Hz): bin/dnave64_ntsc.d64, bin/dnave64_ntsc.prg, bin/dnave64_ntsc_v${GAME_VERSION}.prg"
+    echo "    - NTSC (60 Hz): bin/dnave64_ntsc.d64, bin/dnave64_ntsc_v${GAME_VERSION}.d64, bin/dnave64_ntsc.prg, bin/dnave64_ntsc_v${GAME_VERSION}.prg"
 fi
 echo "    - Web Edition:  docs/index.html (standalone offline HTML)"
 if [[ "$DO_DEBUG" -eq 1 ]]; then
