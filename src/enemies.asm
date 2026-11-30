@@ -3285,6 +3285,27 @@ multiplexer_export:
     sta v_spr_x_hi + 16
     lda g_powerup_y
     sta v_spr_y + 16
+    lda g_powerup_exploding
+    beq @normal_powerup_sprite
+
+    ; Bonus exploding: animate regular explosion reusing Virtual Slot 16
+    lda #SPRITE_PTR_EXPLOSION_1
+    ldy g_powerup_exploding
+    cpy #8
+    bcs +
+    lda #SPRITE_PTR_EXPLOSION_2
+    cpy #4
+    bcs +
+    lda #SPRITE_PTR_EXPLOSION_3
++   sta v_spr_ptr + 16
+    ldy g_energy_cycle_idx
+    lda g_energy_colors, y
+    sta v_spr_color + 16
+    lda #0                      ; Monochrome Hi-Res for explosion
+    sta v_spr_mc + 16
+    jmp @check_bonus_spark
+
+@normal_powerup_sprite:
     ldx g_powerup_type          ; 0=P, 1=B, 2=E
     lda powerup_sprite_table, x
     sta v_spr_ptr + 16

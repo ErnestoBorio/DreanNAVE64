@@ -64,6 +64,8 @@ g_bonus_spark_timer:    !byte 0     ; Frames remaining for bonus hit spark (0 = 
 g_bonus_spark_x_lo:     !byte 0     ; Hit spark X low byte
 g_bonus_spark_x_hi:     !byte 0     ; Hit spark X high byte (MSB)
 g_bonus_spark_y:        !byte 0     ; Hit spark Y (scanline 50..235)
+g_powerup_exploding:    !byte 0     ; Frames remaining for bonus explosion (12..0)
+s_powerup_shot_count:   !byte 0     ; Hits by player missiles (0..15)
 s_powerup_diff_lo:      !byte 0     ; Math scratch for collision testing
 s_powerup_diff_hi:      !byte 0     ; Math scratch for collision testing
 !ifdef NTSC_BUILD {
@@ -157,6 +159,8 @@ powerups_init:
     sta s_powerup_vy
     sta s_powerup_impulse_timer
     sta s_powerup_entered
+    sta g_powerup_exploding
+    sta s_powerup_shot_count
     lda #20
     sta s_powerup_color_timer
     lda #COLOR_PURPLE
@@ -207,6 +211,8 @@ powerup_do_spawn:
     sta s_powerup_fx
     sta s_powerup_fy
     sta s_powerup_entered
+    sta g_powerup_exploding
+    sta s_powerup_shot_count
 
 @spawn_bonus_top:
     ; Spawns off-screen at the Top (X = 344), moving downward into bottom half
@@ -336,6 +342,8 @@ powerups_erase:
     sta s_bonus_hit_active
     sta g_bonus_spark_timer
     sta s_powerup_entered
+    sta g_powerup_exploding
+    sta s_powerup_shot_count
     rts
 
 ; ==============================================================================
@@ -355,7 +363,28 @@ powerups_update:
     bne +
     jmp @check_spawn
 +
+    ; 1b. Check if powerup is currently exploding
+    lda g_powerup_exploding
+    beq @not_exploding
+    dec g_powerup_exploding
+    beq @powerup_explosion_done
+    lda #1
+    sta g_powerup_visible
+    rts
 
+@powerup_explosion_done:
+    lda #0
+    sta g_powerup_active
+    sta g_powerup_visible
+    sta s_powerup_shot_count
+    ; Re-arm natural spawn timer so next powerup appears in 7s
+    lda #<POWERUP_SPAWN_INTERVAL
+    sta g_powerup_timer_lo
+    lda #>POWERUP_SPAWN_INTERVAL
+    sta g_powerup_timer_hi
+    rts
+
+@not_exploding:
     ; --------------------------------------------------------------------------
     ; 2. Lifecycle Countdown (5.0s Solid + 5.0s Flashing -> Gone)
     ; --------------------------------------------------------------------------
@@ -377,6 +406,7 @@ powerups_update:
     lda #0
     sta g_powerup_active
     sta g_powerup_visible
+    sta s_powerup_shot_count
     ; Re-arm natural spawn timer so next powerup appears in 7s
     lda #<POWERUP_SPAWN_INTERVAL
     sta g_powerup_timer_lo
@@ -776,6 +806,11 @@ powerups_check_shot:
     bne +
     rts
 +
+    ; Exit if powerup is already exploding
+    lda g_powerup_exploding
+    beq +
+    rts
++
     ; Exit if missile is not currently in flight (1 = in flight)
     lda g_missile_active
     cmp #1
@@ -836,16 +871,38 @@ powerups_check_shot:
     bcs @no_hit
 
     ; --------------------------------------------------------------------------
-    ; Direct Hit Confirmed: Cycle B -> E -> P -> B
+    ; Direct Hit Confirmed:
     ; --------------------------------------------------------------------------
     ; Mark bonus as hit by this missile (prevents flipping multiple times per shot)
     lda #1
     sta s_bonus_hit_active
 
+    ; Cycle B -> E -> P -> B
     ldx g_powerup_type          ; 0=P, 1=B, 2=E
     lda powerup_next_type_table, x
     sta g_powerup_type
 
+    ; Increment shot counter (15 shots = award bonus & explode)
+    inc s_powerup_shot_count
+    lda s_powerup_shot_count
+    cmp #15
+    bcc @cycle_bonus
+
+    ; --------------------------------------------------------------------------
+    ; 15th Shot Hit: Award bonus and trigger explosion
+    ; --------------------------------------------------------------------------
+    lda #12
+    sta g_powerup_exploding
+
+    ; Award current bonus (P, B, or E)
+    jsr powerups_apply_bonus
+
+    ; Audio feedback: enemy explosion sound effect (detonation on Voice 2)
+    lda #SFX_EXPLOSION_ENEMY
+    jsr sound_play_sfx
+    rts
+
+@cycle_bonus:
     ; Reset color cycle index and set new color immediately
     lda #0
     sta s_powerup_color_idx
@@ -891,6 +948,10 @@ powerups_check_collision:
     ; Exit if powerup is inactive
     lda g_powerup_active
     beq @exit_no_coll
+
+    ; Exit if powerup is currently exploding
+    lda g_powerup_exploding
+    bne @exit_no_coll
 
     ; Exit if player is dead
     lda g_player_alive
@@ -976,8 +1037,6 @@ powerups_check_collision:
 @powerup_collected:
     ; Erase powerup from screen buffer and deactivate
     jsr powerups_erase
-    lda #0
-    sta g_powerup_active
 
     ; Re-arm natural spawn timer
     lda #<POWERUP_SPAWN_INTERVAL
@@ -986,6 +1045,15 @@ powerups_check_collision:
     sta g_powerup_timer_hi
 
     ; Dispatch based on g_powerup_type (0=P, 1=B, 2=E)
+    jsr powerups_apply_bonus
+    rts
+
+; ==============================================================================
+; Subroutine: powerups_apply_bonus
+; Purpose: Applies collection effect of current g_powerup_type (0=P, 1=B, 2=E),
+;          awards score, visual border flash, and plays SFX_BONUS / SFX_BOMB.
+; ==============================================================================
+powerups_apply_bonus:
     lda g_powerup_type
     beq @collect_type_p
     cmp #POWERUP_TYPE_B
