@@ -9,6 +9,9 @@ fi
 
 echo "==> Using ACME Assembler: $ACME_BIN"
 
+# Game Version
+GAME_VERSION="1.1"
+
 # Create output bin directory
 mkdir -p bin
 
@@ -88,6 +91,7 @@ build_standard() {
 
     local TEMP_PRG="bin/.tmp_dnave64_${STD}.prg"
     local FINAL_PRG="bin/dnave64_${STD}.prg"
+    local VERSIONED_PRG="bin/dnave64_${STD}_v${GAME_VERSION}.prg"
     local D64="bin/dnave64_${STD}.d64"
     local VS="bin/dnave64_${STD}.vs"
     local LBL="bin/dnave64_${STD}.lbl"
@@ -97,9 +101,10 @@ build_standard() {
     echo "==> Assembling $STD_UPPER PRG..."
     "$ACME_BIN" --cpu 6502 -f cbm "${ACME_EXTRA_FLAGS[@]}" --labeldump "$VS" --vicelabels "$LBL" -o "$TEMP_PRG" src/main.asm
 
-    # Keep PRG file
+    # Keep PRG file (both canonical name and versioned release name)
     cp -f "$TEMP_PRG" "$FINAL_PRG"
-    echo "==> $STD_UPPER PRG created: $FINAL_PRG"
+    cp -f "$TEMP_PRG" "$VERSIONED_PRG"
+    echo "==> $STD_UPPER PRG created: $FINAL_PRG & $VERSIONED_PRG"
 
     # 2. Build D64 disk image with game PRG and default factory HIGHSCORES file
     echo "==> Generating default factory high scores for $STD_UPPER..."
@@ -139,10 +144,10 @@ echo ""
 echo "=============================================================================="
 echo "==> Build complete! Generated deliverables in bin/ and docs/:"
 if [[ "$DO_PAL" -eq 1 ]]; then
-    echo "    - PAL (50 Hz):  bin/dnave64_pal.d64, bin/dnave64_pal.prg"
+    echo "    - PAL (50 Hz):  bin/dnave64_pal.d64, bin/dnave64_pal.prg, bin/dnave64_pal_v${GAME_VERSION}.prg"
 fi
 if [[ "$DO_NTSC" -eq 1 ]]; then
-    echo "    - NTSC (60 Hz): bin/dnave64_ntsc.d64, bin/dnave64_ntsc.prg"
+    echo "    - NTSC (60 Hz): bin/dnave64_ntsc.d64, bin/dnave64_ntsc.prg, bin/dnave64_ntsc_v${GAME_VERSION}.prg"
 fi
 echo "    - Web Edition:  docs/index.html (standalone offline HTML)"
 if [[ "$DO_DEBUG" -eq 1 ]]; then
