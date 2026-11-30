@@ -95,6 +95,18 @@ def main():
         print(f"Error: Packing failed with exit code {res.returncode}")
         sys.exit(res.returncode)
 
+    # Ensure startOnLoaded is true so the game starts automatically without needing to click the start button
+    if os.path.isfile(OUT_HTML):
+        with open(OUT_HTML, "r", encoding="utf-8") as f:
+            html_content = f.read()
+        if "window.EJS_startOnLoaded = false;" in html_content:
+            html_content = html_content.replace(
+                "window.EJS_startOnLoaded = false;",
+                "window.EJS_startOnLoaded = true;"
+            )
+            with open(OUT_HTML, "w", encoding="utf-8") as f:
+                f.write(html_content)
+
     # Ensure .nojekyll is present so GitHub Pages serves raw files without Jekyll processing
     nojekyll = os.path.join(DOCS_DIR, ".nojekyll")
     with open(nojekyll, "w") as f:

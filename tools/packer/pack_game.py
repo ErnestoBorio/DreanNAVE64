@@ -605,7 +605,7 @@ body {
     window.EJS_gameUrl = EMBEDDED_ROM_FILENAME;
     window.EJS_gameName = '{{TITLE}}';
     window.EJS_color = '#FF4444';
-    window.EJS_startOnLoaded = false;
+    window.EJS_startOnLoaded = true;
     window.EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
     window.EJS_threads = false;  // Force non-threaded cores (avoids needing SharedArrayBuffer/COOP/COEP headers)
     window.EJS_CacheLimit = 0;
