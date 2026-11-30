@@ -277,8 +277,8 @@ hiscore_screen_show:
     lda top10_initials + 2, x
     jsr hiscore_draw_char
 
-    ; 4. Draw 10 spaces (Row 8..17)
-    ldx #10
+    ; 4. Draw 9 spaces (Row 8..16)
+    ldx #9
 -   lda #$20
     jsr hiscore_draw_char
     dex
@@ -292,8 +292,10 @@ hiscore_screen_show:
     sta s_score_val_hi
     jsr hud_convert_16bit_to_digits
 
-    ; 6. Draw 6 score characters (Row 18..23): D1, D2, D3, D4, '0', '0'
-    lda s_score_digits + 1      ; D1 (ten-thousands if >= 100,000)
+    ; 6. Draw 7 score characters (Row 17..23): D0, D1, D2, D3, D4, '0', '0'
+    lda s_score_digits + 0      ; D0 (millions if >= 1,000,000, or space if < 1,000,000)
+    jsr hiscore_draw_char
+    lda s_score_digits + 1      ; D1 (hundred-thousands if >= 100,000)
     jsr hiscore_draw_char
     lda s_score_digits + 2      ; D2
     jsr hiscore_draw_char
