@@ -26,6 +26,7 @@ SFX_PLAYER_DEATH    = 8     ; Player destruction (Voice 2+3: crash & dive)
 SFX_KEY_CLICK       = 9     ; Initials typewriter click (Voice 3: short blip)
 SFX_GAME_OVER       = 10    ; Ceremonial after-action anthem (Voice 1+2+3)
 SFX_SIREN           = 11    ; Boss warning emergency siren (Voice 2)
+SFX_WARP            = 12    ; Dreadnought boss warp shimmer sweep (Voice 3)
 
 SID_MUSIC_INIT      = $1048 ; Rhythm_Is_a_Dancer.sid init entry
 SID_MUSIC_PLAY      = $1021 ; Rhythm_Is_a_Dancer.sid 50 Hz play entry
@@ -185,8 +186,13 @@ sound_play_sfx:
     jmp @sfx_restore
 
 +   cmp #SFX_SIREN
-    bne @sfx_restore
+    bne +
     jsr sfx_play_siren
+    jmp @sfx_restore
+
++   cmp #SFX_WARP
+    bne @sfx_restore
+    jsr sfx_play_warp
 
 @sfx_restore:
     ldy sfx_y_temp
@@ -470,6 +476,41 @@ sfx_play_low_energy:
     lda #2
     sta sfx_v3_priority
 @low_energy_skip:
+    rts
+
+; ------------------------------------------------------------------------------
+; 12. SFX_WARP: Sci-Fi Teleport Shimmer Sweep (Voice 3)
+; ------------------------------------------------------------------------------
+sfx_play_warp:
+    lda sfx_v3_timer
+    beq @trigger_warp
+    lda sfx_v3_priority
+    cmp #3
+    bcs @warp_skip              ; Bonus (3) or Death (4) playing -> skip
+
+@trigger_warp:
+    lda #0
+    sta SID_V3_CTRL
+    lda #$00
+    sta sfx_v3_pitch_lo
+    sta SID_V3_FREQ_LO
+    lda #$14                    ; Start mid-low sci-fi hum ($1400)
+    sta sfx_v3_pitch_hi
+    sta SID_V3_FREQ_HI
+    lda #$00                    ; Instant attack
+    sta SID_V3_AD
+    lda #$d4                    ; High sustain, short release
+    sta SID_V3_SR
+    lda #(SID_TRIANGLE | SID_GATE)
+    sta SID_V3_CTRL
+
+    lda #SFX_WARP
+    sta sfx_v3_id
+    lda #18                     ; 18 frames (~0.36s)
+    sta sfx_v3_timer
+    lda #2
+    sta sfx_v3_priority
+@warp_skip:
     rts
 
 ; ------------------------------------------------------------------------------
@@ -1268,7 +1309,29 @@ sound_update_v3:
     bne +
     jmp @v3_mod_death
 
++   cmp #SFX_WARP
+    bne +
+    jmp @v3_mod_warp
+
 +   rts
+
+@v3_mod_warp:
+    ; Rapid rising sci-fi frequency sweep with shimmering vibrato flutter
+    lda sfx_v3_pitch_hi
+    clc
+    adc #$03                    ; Sweep pitch upward each frame
+    sta sfx_v3_pitch_hi
+    ; Add alternating +/- $04 shimmer on even/odd frames
+    lda sfx_v3_timer
+    and #$01
+    beq +
+    lda sfx_v3_pitch_hi
+    clc
+    adc #$04
+    bne ++
++   lda sfx_v3_pitch_hi
+++  sta SID_V3_FREQ_HI
+    rts
 
 @v3_mod_game_over:
     ; Voice 3 Processional March Bass (Deep Triangle foundation):

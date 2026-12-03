@@ -104,10 +104,30 @@ g_clutch_timer_hi:      !byte 0
 g_boss_milestone_sec_lo:!byte <180  ; First boss at 180s (3:00)
 g_boss_milestone_sec_hi:!byte >180
 g_boss_warning_timer:   !byte 0     ; Border flash & siren countdown (80 frames = 1.6s)
+BOSS_BASE_HP            = 15        ; First boss starts at 15 HP (+2 HP per subsequent boss)
+BOSS_HP_STEP            = 2         ; Each boss has +2 HP more than its predecessor
+BOSS_HP_CAP             = 40        ; Maximum boss HP cap
+
 g_boss_duel_active:     !byte 0     ; 1 = Solo boss duel active, 0 = Normal wave flow
-g_boss_duel_count:      !byte 0     ; Count of boss duels triggered (0=Death, 1=The Eye...)
+g_boss_duel_count:      !byte 0     ; Boss rotation counter (0=Skull, 1=Scorpion, 2=Dreadnought, 3=All-Seeing Eye)
+g_boss_meta_type:       !byte 0     ; 0 = None, 1 = Big Skull, 2 = Big Scorpion, 3 = Dreadnought, 4 = All-Seeing Eye
+g_boss_current_max_hp:  !byte BOSS_BASE_HP ; Escalating HP for next boss (15, 17, 19, ..., 40)
+g_boss_enrage_thresh:   !byte (BOSS_BASE_HP / 2) + 1 ; Dynamic enrage threshold (enraged when HP < thresh)
+g_boss_entering:        !byte 0     ; 1 = Boss descending from off-screen top (X=344 -> X=260)
+g_boss_warp_flags:      !byte 0     ; Bit 0 = hidden (warp flicker/subspace), Bit 1 = intangible
+g_boss_hit_streak:      !byte 0     ; Hits taken by Dreadnought since last warp (triggers reactive warp)
 g_boss_break_timer:     !byte 0     ; 3-second post-boss breather countdown before new enemy waves
 g_bomb_break_timer:     !byte 0     ; 2-second post-bomb breather countdown before new enemy waves
+s_boss_x2_lo:           !byte 0     ; Scratch: Meta-boss right column X lo (X + 24)
+s_boss_x2_hi:           !byte 0     ; Scratch: Meta-boss right column X hi
+s_boss_y2:              !byte 0     ; Scratch: Meta-boss bottom row Y (Y + 21)
+
+boss_meta_ptr_table:
+    !byte 0
+    !byte SPRITE_PTR_BIG_SKULL_TL
+    !byte SPRITE_PTR_BIG_SCORPION_TL
+    !byte SPRITE_PTR_DREADNOUGHT_TL
+    !byte SPRITE_PTR_ALL_SEEING_EYE_TL
 
 ; ------------------------------------------------------------------------------
 ; Enemy Bullet State Variables (4 slots: 0..3)
@@ -277,10 +297,12 @@ scorp_dy_tab:
     !byte  0,  0, -1,  1, -1,  1, -1,  1
 
 ; ------------------------------------------------------------------------------
-; Death Random Velocity Components (-2, -1, 1, 2)
+; Death Random Velocity Components (-2, -1, 1, 2) & Enraged Boss (-2, -2, 2, 2)
 ; ------------------------------------------------------------------------------
 death_vel_tab:
     !byte -2, -1,  1,  2
+death_enrage_vel_tab:
+    !byte -2, -2,  2,  2
 
 ; ------------------------------------------------------------------------------
 ; Soft Curved Swoop Delta Tables for Side Entry (24-frame curve: 6 segments x 4 frames)
@@ -331,6 +353,10 @@ enemies_clear_all:
     sta g_squadron_burst_timer
     sta g_boss_warning_timer
     sta g_boss_duel_active
+    sta g_boss_meta_type
+    sta g_boss_entering
+    sta g_boss_warp_flags
+    sta g_boss_hit_streak
     sta g_boss_break_timer
     sta g_bomb_break_timer
     sta g_player_spark_timer
@@ -388,9 +414,17 @@ enemies_init:
     sta g_boss_warning_timer
     sta g_boss_duel_active
     sta g_boss_duel_count
+    sta g_boss_meta_type
+    sta g_boss_entering
+    sta g_boss_warp_flags
+    sta g_boss_hit_streak
     sta g_boss_break_timer
     sta g_bomb_break_timer
     sta g_player_spark_timer
+    lda #BOSS_BASE_HP
+    sta g_boss_current_max_hp
+    lda #(BOSS_BASE_HP / 2) + 1
+    sta g_boss_enrage_thresh
     lda #<180
     sta g_boss_milestone_sec_lo
     lda #>180
@@ -425,16 +459,23 @@ enemies_init:
 enemies_spawn_archetype:
     pha                         ; Save archetype on stack
 
-    ; Find free slot
+    ; Find free slot (reserve slots 0..3 when a 4-sprite meta-boss is active)
     ldx #0
--   lda g_enemy_active, x
+    lda g_boss_duel_active
+    beq @find_arch_slot
+    ldx #4
+@find_arch_slot:
+    lda g_enemy_active, x
     beq @archetype_slot_found
     inx
     cpx #MAX_ENEMIES
-    bne -
+    bne @find_arch_slot
 
-    ; All slots full: steal slot 0
+    ; All slots full: steal slot 4 if boss active, else slot 0
     ldx #0
+    lda g_boss_duel_active
+    beq @archetype_slot_found
+    ldx #4
 
 @archetype_slot_found:
     txa
@@ -1123,9 +1164,19 @@ enemies_clear_minors_for_boss:
 ; ==============================================================================
 ; Subroutine: enemies_spawn_boss_duel
 ; Purpose: Spawns the solo boss encounter into slot 0.
-;          Alternates between Boss Death (Archetype 8) and Boss The Eye (Archetype 7).
+;          Alternates between Big Skull Boss (Archetype 8, 4 sprites) and
+;          Boss The Eye (Archetype 7).
 ; ==============================================================================
 enemies_spawn_boss_duel:
+    ; Ensure slots 1..3 are completely inactive (reserved for 4-sprite Big Skull & explosions)
+    lda #0
+    ldx #3
+-   sta g_enemy_active, x
+    sta g_enemy_exploding, x
+    sta g_enemy_flash, x
+    dex
+    bne -
+
     ldy #0                      ; Slot 0
     lda #1
     sta g_enemy_active, y
@@ -1133,6 +1184,8 @@ enemies_spawn_boss_duel:
 
     ; Clear state flags
     lda #0
+    sta g_boss_warp_flags
+    sta g_boss_hit_streak
     sta g_enemy_exploding, y
     sta g_enemy_flash, y
     sta g_enemy_roam_timer, y
@@ -1146,32 +1199,156 @@ enemies_spawn_boss_duel:
     sta g_enemy_x_lo, y
     lda #1
     sta g_enemy_x_hi, y
-    lda #136                    ; Y = screen center
+    lda #125                    ; Y = screen center for 42px meta-boss (125 + 21 = 146)
     sta g_enemy_y, y
     sta g_enemy_base_y, y
 
-    ; Alternate boss archetype based on g_boss_duel_count:
-    ; Count 0, 2, 4... -> Death (Archetype 8)
-    ; Count 1, 3, 5... -> The Eye (Archetype 7)
+    ; Rotate through 4 meta-sprite bosses:
+    ; 0 -> Big Skull (Death movement & 3-shot)
+    ; 1 -> Big Scorpion (8-dir bounce & 3-shot)
+    ; 2 -> Space Dreadnought (Hover, teleport warp & 3-shot)
+    ; 3 -> The All-Seeing Eye (Top-third roam, align, 1s lock-on & ram plummet)
     lda g_boss_duel_count
+    tax
     inc g_boss_duel_count
-    lsr
-    bcs @boss_eye
+    lda g_boss_duel_count
+    cmp #4
+    bcc +
+    lda #0
+    sta g_boss_duel_count
++   cpx #0
+    beq @boss_death
+    cpx #1
+    beq @boss_scorpion
+    cpx #2
+    beq @boss_dreadnought
+    jmp @boss_all_seeing_eye
 
 @boss_death:
-    lda #8                      ; Archetype 8: Death
+    lda #1
+    sta g_boss_meta_type        ; 1 = 4-sprite Big Skull boss
+    lda #8                      ; Archetype 8: Death movement & 3-shot spread
     jsr enemy_setup_archetype_slot
-    ; Boss HP: 10 hits!
-    lda #10
-    sta g_enemy_hp + 0
-    rts
+    lda #125
+    sta g_enemy_y + 0
+    sta g_enemy_base_y + 0
+    lda #COLOR_LIGHT_RED
+    sta g_enemy_color + 0
+    lda #30                     ; First volley quickly after spawn
+    sta g_enemy_reload_timer + 0
+    jmp @boss_assign_hp
 
-@boss_eye:
-    lda #7                      ; Archetype 7: The Eye
+@boss_scorpion:
+    lda #2
+    sta g_boss_meta_type        ; 2 = 4-sprite Big Scorpion boss
+    lda #7                      ; Archetype 7: 8-direction bounce movement & 3-shot spread
     jsr enemy_setup_archetype_slot
-    ; Boss HP: 10 hits!
-    lda #10
+    lda #125
+    sta g_enemy_y + 0
+    sta g_enemy_base_y + 0
+    lda #COLOR_LIGHT_RED
+    sta g_enemy_color + 0
+    lda #30
+    sta g_enemy_reload_timer + 0
+    jmp @boss_assign_hp
+
+@boss_dreadnought:
+    lda #3
+    sta g_boss_meta_type        ; 3 = 4-sprite Space Dreadnought boss (teleporter)
+    lda #8                      ; Archetype 8: 3-shot spread & boss score value
+    jsr enemy_setup_archetype_slot
+    lda #4                      ; Start at X = 260 (256 + 4)
+    sta g_enemy_x_lo + 0
+    lda #1
+    sta g_enemy_x_hi + 0
+    lda #125
+    sta g_enemy_y + 0
+    sta g_enemy_base_y + 0
+    lda #0
+    sta g_enemy_phase + 0       ; Warp Phase 0: Hover & Fire
+    jsr starfield_rand
+    and #$01
+    sta g_enemy_dir_x + 0       ; Initial horizontal strafe direction (0=left, 1=right)
+!ifdef NTSC_BUILD {
+    lda #90                     ; ~1.5s hover before first warp @ 60 Hz NTSC
+} else {
+    lda #75                     ; ~1.5s hover before first warp @ 50 Hz PAL
+}
+    sta g_enemy_roam_timer + 0
+    lda #18                     ; First 3-shot volley quickly after arrival
+    sta g_enemy_reload_timer + 0
+    lda #COLOR_LIGHT_RED
+    sta g_enemy_color + 0
+    jmp @boss_assign_hp
+
+@boss_all_seeing_eye:
+    lda #4
+    sta g_boss_meta_type        ; 4 = 4-sprite All-Seeing Eye boss (top roam & ram plummet)
+    lda #8                      ; Archetype 8: 3-shot spread & boss score value
+    jsr enemy_setup_archetype_slot
+    lda #4                      ; Cruise in top third: X = 260 (256 + 4)
+    sta g_enemy_x_lo + 0
+    lda #1
+    sta g_enemy_x_hi + 0
+    lda #125
+    sta g_enemy_y + 0
+    sta g_enemy_base_y + 0
+    lda #0
+    sta g_enemy_phase + 0       ; Phase 0: Chaotic wander in top third
+    lda #16                     ; Frequent chaotic direction shifts (~0.3s)
+    sta g_enemy_curve_timer + 0
+!ifdef NTSC_BUILD {
+    lda #114                    ; ~1.9s initial wander before first lock-on @ 60 Hz NTSC
+} else {
+    lda #95                     ; ~1.9s initial wander before first lock-on @ 50 Hz PAL
+}
+    sta g_enemy_roam_timer + 0
+    lda #22                     ; First 3-shot volley shortly after spawn
+    sta g_enemy_reload_timer + 0
+    lda #COLOR_LIGHT_RED
+    sta g_enemy_color + 0
+
+@boss_assign_hp:
+    ; Spawn every boss off-screen at the top (X = 344) at a random horizontal Y (56..196)
+    lda #88                     ; X = 344 (256 + 88: right border / TATE top off-screen)
+    sta g_enemy_x_lo + 0
+    lda #1
+    sta g_enemy_x_hi + 0
+    sta g_boss_entering         ; Rapid top-down descent to X = 260 before combat AI begins
+
+    jsr starfield_rand
+    and #$7f                    ; 0..127
+    clc
+    adc #56                     ; 56..183
+    sta s_spawn_y_temp
+    jsr starfield_rand
+    and #$0f                    ; +0..15 -> 56..198
+    clc
+    adc s_spawn_y_temp
+    cmp #196
+    bcc +
+    lda #196
++   sta g_enemy_y + 0
+    sta g_enemy_base_y + 0
+
+    lda #12                     ; Fire quickly while descending into the arena
+    sta g_enemy_reload_timer + 0
+
+    ; Assign escalating boss HP (15, 17, 19, ..., capped at 40) and dynamic 50% enrage threshold
+    lda g_boss_current_max_hp
     sta g_enemy_hp + 0
+    lsr                         ; max_hp / 2
+    clc
+    adc #1                      ; Enraged when HP < (max_hp / 2) + 1  (i.e. HP <= max_hp / 2)
+    sta g_boss_enrage_thresh
+    ; Advance HP by +2 for the next boss encounter (capped at BOSS_HP_CAP = 40)
+    lda g_boss_current_max_hp
+    clc
+    adc #BOSS_HP_STEP
+    cmp #BOSS_HP_CAP + 1
+    bcc +
+    lda #BOSS_HP_CAP
++   sta g_boss_current_max_hp
     rts
 
 ; ==============================================================================
@@ -1440,7 +1617,52 @@ enemies_update:
     sta g_enemy_color, x
     bne @skip_color
 
-+   ; Spider (Archetype 6) always has main color = Light Gray ($0F)
++   ; Meta-boss (Slot 0) uses Light Red ($0A), or electric Cyan/White shimmer while warping
+    cpx #0
+    bne @check_spider_color
+    lda g_boss_meta_type
+    beq @check_spider_color
+    lda g_boss_warp_flags
+    and #$02
+    beq @boss_solid_color
+    lda g_game_time_frames
+    and #$02
+    beq +
+    lda #COLOR_CYAN
+    bne @store_color
++   lda #COLOR_WHITE
+    bne @store_color
+@boss_solid_color:
+    ; All-Seeing Eye Phase 2 (1-second lock-on telegraph): pulse bright White/Yellow!
+    lda g_boss_meta_type
+    cmp #4
+    bne @boss_check_enrage_col
+    lda g_enemy_phase + 0
+    cmp #2
+    bne @boss_check_enrage_col
+    lda g_game_time_frames
+    and #$02
+    beq +
+    lda #COLOR_WHITE
+    bne @store_color
++   lda #COLOR_YELLOW
+    bne @store_color
+
+@boss_check_enrage_col:
+    ; Enraged boss (<= 50% HP): pulse rapidly between Light Red and Yellow!
+    lda g_enemy_hp + 0
+    cmp g_boss_enrage_thresh
+    bcs +
+    lda g_game_time_frames
+    and #$04
+    beq +
+    lda #COLOR_YELLOW
+    bne @store_color
++   lda #COLOR_LIGHT_RED
+    bne @store_color
+
+@check_spider_color:
+    ; Spider (Archetype 6) always has main color = Light Gray ($0F)
     ; All other enemies (including Archetype 7 The Eye and Archetype 8 Death) cycle energy colors
     ldy g_enemy_archetype, x
     cpy #6
@@ -1490,6 +1712,44 @@ enemies_update:
     jmp @move_side_entry
 
 @normal_archetype_movement:
+    cpx #0
+    bne @dispatch_std_archetype
+    lda g_boss_meta_type
+    beq @dispatch_std_archetype
+    ; Boss top-down entrance: descend swiftly from off-screen top (X = 344) down to X = 260 while firing
+    lda g_boss_entering
+    beq @dispatch_boss_ai
+    lda g_enemy_x_lo + 0
+    sec
+    sbc #4                      ; 4 px/frame rapid entrance (~0.42s descent)
+    sta g_enemy_x_lo + 0
+    bcs +
+    dec g_enemy_x_hi + 0
++   lda g_enemy_x_hi + 0
+    beq @boss_entry_arrived     ; Reached X < 256 -> clamp to 260
+    lda g_enemy_x_lo + 0
+    cmp #5                      ; Reached X <= 260 (256 + 4)?
+    bcs @boss_entry_still_moving
+@boss_entry_arrived:
+    lda #4                      ; Lock cleanly at X = 260 (256 + 4)
+    sta g_enemy_x_lo + 0
+    lda #1
+    sta g_enemy_x_hi + 0
+    lda #0
+    sta g_boss_entering         ; Entrance complete: unleash boss AI!
+@boss_entry_still_moving:
+    jmp @check_shooting
+
+@dispatch_boss_ai:
+    lda g_boss_meta_type
+    cmp #3
+    bne @check_boss4_dispatch
+    jmp @move_dreadnought       ; Boss #3: Space Dreadnought (Hover & Warp)
+@check_boss4_dispatch:
+    cmp #4
+    bne @dispatch_std_archetype
+    jmp @move_all_seeing_eye    ; Boss #4: All-Seeing Eye (Top Roam, Align, 0.5s Lock-On & Plummet)
+@dispatch_std_archetype:
     lda g_enemy_archetype, x
     cmp #1
     bne +
@@ -1956,7 +2216,23 @@ enemies_update:
     jsr starfield_rand
     and #$07
     sta g_enemy_pattern, x
-    ; Reset timer to 24..55 frames (~0.5..1.1s)
+    ; Reset timer: 22..37 frames if enraged Big Scorpion, else 24..55 frames
+    cpx #0
+    bne @scorp_norm_timer
+    lda g_boss_meta_type
+    cmp #2
+    bne @scorp_norm_timer
+    lda g_enemy_hp + 0
+    cmp g_boss_enrage_thresh
+    bcs @scorp_norm_timer
+    jsr starfield_rand
+    and #$0f
+    clc
+    adc #22
+    sta g_enemy_roam_timer, x
+    jmp @scorp_move
+
+@scorp_norm_timer:
     jsr starfield_rand
     and #$1f
     clc
@@ -1967,8 +2243,9 @@ enemies_update:
     ; 1. Process X movement component
     ldy g_enemy_pattern, x
     lda scorp_dx_tab, y
-    beq @scorp_check_y
-    bmi @scorp_down
+    bne +
+    jmp @scorp_check_y
++   bmi @scorp_down
 
 @scorp_up:
     lda g_enemy_x_lo, x
@@ -1977,13 +2254,20 @@ enemies_update:
     sta g_enemy_x_lo, x
     bcc +
     inc g_enemy_x_hi, x
-+   ; Check top bounce: X >= 280 (X_hi >= 1 and X_lo >= 24)
++   ; Check top bounce: X >= 305 (normal Eye) or X >= 281 (48px-wide Big Scorpion boss)
     lda g_enemy_x_hi, x
     beq @scorp_check_y
+    lda #49                     ; 256 + 49 = 305
+    cpx #0
+    bne +
+    ldy g_boss_meta_type
+    beq +
+    lda #25                     ; 256 + 25 = 281 (right sprite at 305)
++   sta s_patrol_limit
     lda g_enemy_x_lo, x
-    cmp #49                     ; 256 + 49 = 305
+    cmp s_patrol_limit
     bcc @scorp_check_y
-    lda #49
+    lda s_patrol_limit
     sta g_enemy_x_lo, x
     ; Bounce X: reverse vertical component
     lda g_enemy_pattern, x
@@ -1991,10 +2275,10 @@ enemies_update:
     bcs +
     eor #1                      ; 1 (Up) -> 0 (Down)
     sta g_enemy_pattern, x
-    bne @scorp_check_y
+    jmp @scorp_check_y
 +   eor #2                      ; 6,7 (Up-L/R) -> 4,5 (Down-L/R)
     sta g_enemy_pattern, x
-    bne @scorp_check_y
+    jmp @scorp_check_y
 
 @scorp_down:
     lda g_enemy_x_lo, x
@@ -2003,13 +2287,20 @@ enemies_update:
     sta g_enemy_x_lo, x
     bcs +
     dec g_enemy_x_hi, x
-+   ; Check bottom bounce: X <= 60
++   ; Check bottom bounce: X <= 60 (normal Eye) or X <= 130 (Big Scorpion stays farther from player)
     lda g_enemy_x_hi, x
     bne @scorp_check_y
-    lda g_enemy_x_lo, x
-    cmp #60
-    bcs @scorp_check_y
     lda #60
+    cpx #0
+    bne +
+    ldy g_boss_meta_type
+    beq +
+    lda #130                    ; Keep Big Scorpion in upper/mid arena away from player
++   sta s_patrol_limit
+    lda g_enemy_x_lo, x
+    cmp s_patrol_limit
+    bcs @scorp_check_y
+    lda s_patrol_limit
     sta g_enemy_x_lo, x
     ; Bounce X: reverse vertical component
     lda g_enemy_pattern, x
@@ -2017,7 +2308,7 @@ enemies_update:
     bcs +
     eor #1                      ; 0 (Down) -> 1 (Up)
     sta g_enemy_pattern, x
-    bne @scorp_check_y
+    jmp @scorp_check_y
 +   eor #2                      ; 4,5 (Down-L/R) -> 6,7 (Up-L/R)
     sta g_enemy_pattern, x
 
@@ -2029,18 +2320,25 @@ enemies_update:
     bmi @scorp_left
 
 @scorp_right:
+    lda #220                    ; Normal 21px sprite right limit
+    cpx #0
+    bne +
+    ldy g_boss_meta_type
+    beq +
+    lda #199                    ; 42px-tall Big Scorpion right limit (bottom sprite at 220)
++   sta s_patrol_limit
     lda g_enemy_y, x
     clc
     adc g_enemy_speed, x
-    cmp #220
+    cmp s_patrol_limit
     bcc @scorp_store_y
-    lda #220
+    lda s_patrol_limit
     sta g_enemy_y, x
     ; Bounce Y: reverse horizontal component (always EOR #1)
     lda g_enemy_pattern, x
     eor #1
     sta g_enemy_pattern, x
-    bne @scorp_shoot
+    jmp @scorp_shoot
 
 @scorp_left:
     lda g_enemy_y, x
@@ -2054,6 +2352,7 @@ enemies_update:
     lda g_enemy_pattern, x
     eor #1
     sta g_enemy_pattern, x
+    jmp @scorp_shoot
 
 @scorp_store_y:
     sta g_enemy_y, x
@@ -2589,6 +2888,34 @@ enemies_update:
     bne @death_move
 
 @death_pick_dir:
+    ; Enraged Big Skull boss (<= 50% HP): faster velocities (-3,-2,2,3) & tighter direction shifts
+    cpx #0
+    bne @death_pick_norm
+    lda g_boss_meta_type
+    cmp #1
+    bne @death_pick_norm
+    lda g_enemy_hp + 0
+    cmp g_boss_enrage_thresh
+    bcs @death_pick_norm
+
+    jsr starfield_rand
+    and #$03
+    tay
+    lda death_enrage_vel_tab, y
+    sta g_enemy_dir_x, x        ; Enraged Vx (-2, -2, 2, 2)
+    jsr starfield_rand
+    and #$03
+    tay
+    lda death_enrage_vel_tab, y
+    sta g_enemy_pattern, x      ; Enraged Vy (-2, -2, 2, 2)
+    jsr starfield_rand
+    and #$0f
+    clc
+    adc #24
+    sta g_enemy_roam_timer, x
+    jmp @death_move
+
+@death_pick_norm:
     jsr starfield_rand
     and #$03
     tay
@@ -2608,8 +2935,9 @@ enemies_update:
 @death_move:
     ; 1. Move X by Vx
     lda g_enemy_dir_x, x
-    beq @death_move_y
-    bpl @death_x_pos
+    bne +
+    jmp @death_move_y
++   bpl @death_x_pos
 
 @death_x_neg:
     ; Vx is negative: move down (towards bottom, decreasing X)
@@ -2624,14 +2952,21 @@ enemies_update:
     sta g_enemy_x_lo, x
     bcs +
     dec g_enemy_x_hi, x
-+   ; Check bottom screen limit: X <= 60
++   ; Check bottom screen limit: X <= 60 (normal Death) or X <= 130 (Big Skull boss)
     lda g_enemy_x_hi, x
     bne @death_move_y
+    lda #60
+    cpx #0
+    bne +
+    ldy g_boss_meta_type
+    beq +
+    lda #130                    ; Keep Big Skull in upper/mid arena away from bottom
++   sta s_patrol_limit
     lda g_enemy_x_lo, x
-    cmp #60
+    cmp s_patrol_limit
     bcs @death_move_y
     ; Hit bottom: clamp and bounce (reverse Vx)
-    lda #60
+    lda s_patrol_limit
     sta g_enemy_x_lo, x
     lda g_enemy_dir_x, x
     eor #$ff
@@ -2648,14 +2983,21 @@ enemies_update:
     sta g_enemy_x_lo, x
     bcc +
     inc g_enemy_x_hi, x
-+   ; Check top screen limit: X >= 280 (X_hi >= 1 and X_lo >= 24)
++   ; Check top screen limit: X >= 305 (normal Death) or X >= 281 (48px-wide Big Skull)
     lda g_enemy_x_hi, x
     beq @death_move_y
+    lda #49                     ; 256 + 49 = 305
+    cpx #0
+    bne +
+    ldy g_boss_meta_type
+    beq +
+    lda #25                     ; 256 + 25 = 281 (right sprite at 305)
++   sta s_patrol_limit
     lda g_enemy_x_lo, x
-    cmp #49                     ; 256 + 49 = 305
+    cmp s_patrol_limit
     bcc @death_move_y
     ; Hit top: clamp and bounce (reverse Vx)
-    lda #49
+    lda s_patrol_limit
     sta g_enemy_x_lo, x
     lda g_enemy_dir_x, x
     eor #$ff
@@ -2693,13 +3035,20 @@ enemies_update:
 
 @death_y_pos:
     ; Vy is positive: move right (increasing Y)
+    lda #220                    ; Normal 21px sprite right limit
+    cpx #0
+    bne +
+    ldy g_boss_meta_type
+    beq +
+    lda #199                    ; 42px-tall Big Skull right limit (bottom sprite at 220)
++   sta s_patrol_limit
     lda g_enemy_y, x
     clc
     adc g_enemy_pattern, x
-    cmp #220
+    cmp s_patrol_limit
     bcc @death_store_y
     ; Hit right wall: clamp and bounce (reverse Vy)
-    lda #220
+    lda s_patrol_limit
     sta g_enemy_y, x
     lda g_enemy_pattern, x
     eor #$ff
@@ -2712,6 +3061,594 @@ enemies_update:
     sta g_enemy_y, x
 
 @death_shoot:
+    jmp @check_shooting
+
+; ==============================================================================
+; Boss #3: Space Dreadnought (4-Sprite Teleporting Capital Battleship)
+; Warp State Machine (g_enemy_phase + 0):
+;   0 = Hover & Fire (slow heavy horizontal strafe, fires aimed 3-shots)
+;   1 = Warp-Out Telegraph (20 frames rapid flicker, intangible, SFX_WARP)
+;   2 = Subspace / Vanished (25 frames hidden, picks safe destination away from player)
+;   3 = Warp-In Telegraph (22 frames rapid flicker at new spot, intangible, SFX_WARP)
+; ==============================================================================
+@move_dreadnought:
+    lda g_enemy_phase + 0
+    beq @dread_hover
+    cmp #1
+    bne +
+    jmp @dread_warp_out
++   cmp #2
+    bne +
+    jmp @dread_subspace
++   jmp @dread_warp_in
+
+@dread_hover:
+    lda #0
+    sta g_boss_warp_flags
+
+    ; Active horizontal strafe: 1 px/frame normal, 2 px/frame enraged (Y = 56..196)
+    lda #1
+    ldy g_enemy_hp + 0
+    cpy g_boss_enrage_thresh
+    bcs +
+    lda #2
++   sta s_spawn_y_temp
+    lda g_enemy_dir_x + 0
+    bne @dread_drift_right
+    ; Strafe left (decreasing Y)
+    lda g_enemy_y + 0
+    sec
+    sbc s_spawn_y_temp
+    cmp #56
+    bcs @dread_store_y
+    lda #56
+    sta g_enemy_y + 0
+    lda #1
+    sta g_enemy_dir_x + 0
+    bne @dread_hover_tick
+
+@dread_drift_right:
+    ; Strafe right (increasing Y)
+    lda g_enemy_y + 0
+    clc
+    adc s_spawn_y_temp
+    cmp #196
+    bcc @dread_store_y
+    lda #196
+    sta g_enemy_y + 0
+    lda #0
+    sta g_enemy_dir_x + 0
+    beq @dread_hover_tick
+
+@dread_store_y:
+    sta g_enemy_y + 0
+
+@dread_hover_tick:
+    dec g_enemy_roam_timer + 0
+    beq @dread_start_warp_out
+    jmp @check_shooting
+
+@dread_start_warp_out:
+    ; Guaranteed parting aimed 3-shot right before teleporting out!
+    jsr enemies_check_player_proximity
+    bcs +
+    jsr enemies_fire_aimed_bullet
++   lda #0
+    sta g_boss_hit_streak       ; Reset reactive warp hit counter
+    lda #1
+    sta g_enemy_phase + 0       ; Enter Phase 1: Warp-Out Telegraph
+    lda #12                     ; Snappy 12-frame warp-out flicker
+    sta g_enemy_roam_timer + 0
+    lda #$02                    ; Intangible while warping out
+    sta g_boss_warp_flags
+    lda #SFX_WARP
+    jsr sound_play_sfx
+    jmp @next_enemy_upd
+
+@dread_warp_out:
+    ; Flicker visible/hidden every 2 frames while intangible
+    lda g_enemy_roam_timer + 0
+    and #$02
+    beq +
+    lda #$03                    ; Hidden + Intangible
+    bne ++
++   lda #$02                    ; Visible + Intangible
+++  sta g_boss_warp_flags
+
+    dec g_enemy_roam_timer + 0
+    beq @dread_enter_subspace
+    jmp @next_enemy_upd
+
+@dread_enter_subspace:
+    lda #2
+    sta g_enemy_phase + 0       ; Enter Phase 2: Subspace (Vanished)
+    lda #12                     ; Snappy 12-frame subspace jump
+    sta g_enemy_roam_timer + 0
+    lda #$03                    ; Hidden + Intangible
+    sta g_boss_warp_flags
+    jmp @next_enemy_upd
+
+@dread_subspace:
+    lda #$03
+    sta g_boss_warp_flags
+    dec g_enemy_roam_timer + 0
+    beq @dread_pick_warp_dest
+    jmp @next_enemy_upd
+
+@dread_pick_warp_dest:
+    ; Pick bold upper/mid-screen altitude X in [135..277]
+    jsr starfield_rand
+    and #$7f                    ; 0..127
+    clc
+    adc #135                    ; 135..262
+    sta g_enemy_x_lo + 0
+    lda #0
+    adc #0
+    sta g_enemy_x_hi + 0
+    jsr starfield_rand
+    and #$0f                    ; +0..15 -> 135..277 (right sprites <= 301 < 344)
+    clc
+    adc g_enemy_x_lo + 0
+    sta g_enemy_x_lo + 0
+    bcc +
+    inc g_enemy_x_hi + 0
++
+
+    ; Pick horizontal position Y in [56..196]
+    jsr starfield_rand
+    and #$7f                    ; 0..127
+    clc
+    adc #56                     ; 56..183
+    sta s_spawn_y_temp
+    jsr starfield_rand
+    and #$0f                    ; +0..15 -> 56..198
+    clc
+    adc s_spawn_y_temp
+    cmp #196
+    bcc +
+    lda #196
++   sta s_spawn_y_temp
+
+    ; Anti-telefrag guard: if |new_Y - g_player_y| < 48, shift to opposite flank
+    sec
+    sbc g_player_y
+    bpl +
+    eor #$ff
+    clc
+    adc #1
++   cmp #48
+    bcs @dread_y_ok
+    lda s_spawn_y_temp
+    cmp #126
+    bcc +
+    sec
+    sbc #68                     ; 126..196 -> 58..128
+    bcs @dread_y_store
++   clc
+    adc #68                     ; 56..125 -> 124..193
+@dread_y_store:
+    sta s_spawn_y_temp
+@dread_y_ok:
+    lda s_spawn_y_temp
+    sta g_enemy_y + 0
+    sta g_enemy_base_y + 0
+
+    ; Pick random post-warp strafe direction
+    jsr starfield_rand
+    and #$01
+    sta g_enemy_dir_x + 0
+
+    ; Enter Phase 3: Warp-In Telegraph at new destination
+    lda #3
+    sta g_enemy_phase + 0
+    lda #12                     ; Snappy 12-frame warp-in telegraph
+    sta g_enemy_roam_timer + 0
+    lda #$02
+    sta g_boss_warp_flags
+    lda #SFX_WARP
+    jsr sound_play_sfx
+    jmp @next_enemy_upd
+
+@dread_warp_in:
+    ; Flicker visible/hidden every 2 frames while intangible
+    lda g_enemy_roam_timer + 0
+    and #$02
+    beq +
+    lda #$03                    ; Hidden + Intangible
+    bne ++
++   lda #$02                    ; Visible + Intangible
+++  sta g_boss_warp_flags
+
+    dec g_enemy_roam_timer + 0
+    beq @dread_finish_warp_in
+    jmp @next_enemy_upd
+
+@dread_finish_warp_in:
+    ; Lock in solid and IMMEDIATELY fire an aimed 3-shot upon materializing!
+    lda #0
+    sta g_enemy_phase + 0
+    sta g_boss_warp_flags
+    sta g_boss_hit_streak
+    jsr enemies_check_player_proximity
+    bcs +
+    jsr enemies_fire_aimed_bullet
++   lda g_enemy_hp + 0
+    cmp g_boss_enrage_thresh
+    bcc @dread_enrage_hover
+!ifdef NTSC_BUILD {
+    lda #90                     ; ~1.5s hover before next warp @ 60 Hz NTSC
+    sta g_enemy_roam_timer + 0
+    lda #40                     ; Normal follow-up shot cadence @ 60 Hz NTSC
+} else {
+    lda #75                     ; ~1.5s hover before next warp @ 50 Hz PAL
+    sta g_enemy_roam_timer + 0
+    lda #34                     ; Normal follow-up shot cadence @ 50 Hz PAL
+}
+    sta g_enemy_reload_timer + 0
+    jmp @next_enemy_upd
+@dread_enrage_hover:
+!ifdef NTSC_BUILD {
+    lda #78                     ; ~1.3s enraged hover @ 60 Hz NTSC
+    sta g_enemy_roam_timer + 0
+    lda #26                     ; Enraged follow-up volley (~0.43s) @ 60 Hz NTSC
+} else {
+    lda #65                     ; ~1.3s enraged hover @ 50 Hz PAL
+    sta g_enemy_roam_timer + 0
+    lda #22                     ; Enraged follow-up volley (~0.44s) @ 50 Hz PAL
+}
+    sta g_enemy_reload_timer + 0
+    jmp @next_enemy_upd
+
+; ==============================================================================
+; Boss #4: The All-Seeing Eye (4-Sprite Pyramid Boss)
+; 5-Phase Dive-Ram State Machine (g_enemy_phase + 0):
+;   0 = Top-Third Horizontal Roam (X = 260, Y = 52..199, fires 3-shots)
+;   1 = Align Vertically with Player Ship (tracks player Y at 3 px/frame)
+;   2 = 1-Second Lock-On Hold (50 PAL / 60 NTSC frames, flashing telegraph)
+;   3 = Plummet Down to Very Bottom (X -> 24 at 6-7 px/frame, tries to ram player)
+;   4 = Bottom Impact Pause & Ascend Back to Top Third (X -> 260 at 3 px/frame)
+; ==============================================================================
+@move_all_seeing_eye:
+    lda g_enemy_phase + 0
+    beq @ase_roam
+    cmp #1
+    bne +
+    jmp @ase_align
++   cmp #2
+    bne +
+    jmp @ase_lockon
++   cmp #3
+    bne +
+    jmp @ase_plummet
++   jmp @ase_rise
+
+@ase_roam:
+    ; Chaotic top-third wandering (X = 228..278, Y = 52..199)
+    ; Frequently picks new random signed (Vx, Vy) vectors via g_enemy_curve_timer + 0
+    dec g_enemy_curve_timer + 0
+    bne @ase_wander_move
+
+    ; Pick new random Vx (-2, -1, 1, 2) for vertical bob inside top third
+    jsr starfield_rand
+    and #$03
+    tay
+    lda death_vel_tab, y
+    sta g_enemy_dir_x + 0
+
+    ; Pick new random Vy (-2, -1, 1, 2; or -2, -2, 2, 2 when enraged)
+    jsr starfield_rand
+    and #$03
+    tay
+    lda g_enemy_hp + 0
+    cmp g_boss_enrage_thresh
+    bcc @ase_pick_vy_enrage
+    lda death_vel_tab, y
+    jmp @ase_store_vy
+@ase_pick_vy_enrage:
+    lda death_enrage_vel_tab, y
+@ase_store_vy:
+    sta g_enemy_pattern + 0
+
+    ; Short chaotic shift interval: 14..29 frames (~0.3..0.6s)
+    jsr starfield_rand
+    and #$0f
+    clc
+    adc #14
+    sta g_enemy_curve_timer + 0
+
+@ase_wander_move:
+    ; 1. Apply signed Vx within top third (X = 228..278)
+    lda g_enemy_dir_x + 0
+    beq @ase_wander_y
+    bpl @ase_wander_x_pos
+
+@ase_wander_x_neg:
+    eor #$ff
+    clc
+    adc #1
+    sta s_spawn_y_temp          ; |Vx|
+    lda g_enemy_x_lo + 0
+    sec
+    sbc s_spawn_y_temp
+    sta g_enemy_x_lo + 0
+    bcs +
+    dec g_enemy_x_hi + 0
++   lda g_enemy_x_hi + 0
+    bne @ase_wander_y           ; X >= 256 -> safely above 228
+    lda g_enemy_x_lo + 0
+    cmp #228
+    bcs @ase_wander_y
+    lda #228                    ; Bottom of top-third zone: clamp & bounce
+    sta g_enemy_x_lo + 0
+    lda g_enemy_dir_x + 0
+    eor #$ff
+    clc
+    adc #1
+    sta g_enemy_dir_x + 0
+    jmp @ase_wander_y
+
+@ase_wander_x_pos:
+    lda g_enemy_x_lo + 0
+    clc
+    adc g_enemy_dir_x + 0
+    sta g_enemy_x_lo + 0
+    bcc +
+    inc g_enemy_x_hi + 0
++   lda g_enemy_x_hi + 0
+    beq @ase_wander_y           ; X < 256 -> safely below 278
+    lda g_enemy_x_lo + 0
+    cmp #22                     ; 256 + 22 = 278 (top edge of playfield)
+    bcc @ase_wander_y
+    lda #22
+    sta g_enemy_x_lo + 0
+    lda g_enemy_dir_x + 0
+    eor #$ff
+    clc
+    adc #1
+    sta g_enemy_dir_x + 0
+
+@ase_wander_y:
+    ; 2. Apply signed Vy within horizontal bounds (Y = 52..199)
+    lda g_enemy_pattern + 0
+    beq @ase_roam_tick
+    bpl @ase_wander_y_pos
+
+@ase_wander_y_neg:
+    eor #$ff
+    clc
+    adc #1
+    sta s_spawn_y_temp          ; |Vy|
+    lda g_enemy_y + 0
+    sec
+    sbc s_spawn_y_temp
+    cmp #52
+    bcs @ase_roam_store_y
+    lda #52
+    sta g_enemy_y + 0
+    lda g_enemy_pattern + 0
+    eor #$ff
+    clc
+    adc #1
+    sta g_enemy_pattern + 0
+    jmp @ase_roam_tick
+
+@ase_wander_y_pos:
+    lda g_enemy_y + 0
+    clc
+    adc g_enemy_pattern + 0
+    cmp #199
+    bcc @ase_roam_store_y
+    lda #199
+    sta g_enemy_y + 0
+    lda g_enemy_pattern + 0
+    eor #$ff
+    clc
+    adc #1
+    sta g_enemy_pattern + 0
+    jmp @ase_roam_tick
+
+@ase_roam_store_y:
+    sta g_enemy_y + 0
+
+@ase_roam_tick:
+    dec g_enemy_roam_timer + 0
+    beq @ase_start_align
+    jmp @check_shooting
+
+@ase_start_align:
+    lda #0
+    sta g_boss_hit_streak       ; Reset reactive ram hit counter
+    lda #1
+    sta g_enemy_phase + 0       ; Enter Phase 1: Align with player
+    lda #65                     ; Safety timeout (~1.3s) in case player sprints nonstop
+    sta g_enemy_roam_timer + 0
+    jmp @next_enemy_upd
+
+@ase_align:
+    ; Compute target Y that centers the 42px-wide Eye directly over the player ship
+    lda g_player_y
+    ldy g_player_phase
+    cpy #4
+    bcs @ase_clamp_target       ; Phase 4/5 ship is 42px wide -> same Y aligns centers
+    sec
+    sbc #10                     ; Phase 1..3 ship is 21px wide -> Y - 10 aligns centers
+@ase_clamp_target:
+    cmp #52
+    bcs +
+    lda #52
++   cmp #199
+    bcc +
+    lda #199
++   sta s_patrol_limit          ; s_patrol_limit = target Y (52..199)
+
+    ; Steer g_enemy_y + 0 toward s_patrol_limit at 4 px/frame
+    lda g_enemy_y + 0
+    cmp s_patrol_limit
+    beq @ase_enter_lockon
+    bcs @ase_align_left
+
+@ase_align_right:
+    ; Current Y < target Y: advance right (+4), snap if reached
+    clc
+    adc #4
+    cmp s_patrol_limit
+    bcc @ase_align_store_y
+    lda s_patrol_limit
+    sta g_enemy_y + 0
+    jmp @ase_enter_lockon
+
+@ase_align_left:
+    ; Current Y > target Y: advance left (-4), snap if reached
+    sec
+    sbc #4
+    cmp s_patrol_limit
+    beq @ase_align_snap_left
+    bcs @ase_align_store_y
+@ase_align_snap_left:
+    lda s_patrol_limit
+    sta g_enemy_y + 0
+    jmp @ase_enter_lockon
+
+@ase_align_store_y:
+    sta g_enemy_y + 0
+    dec g_enemy_roam_timer + 0
+    beq @ase_enter_lockon
+    jmp @next_enemy_upd
+
+@ase_enter_lockon:
+    ; Aligned with player! Hold position for exactly 0.5 seconds before plummeting
+    lda #2
+    sta g_enemy_phase + 0       ; Enter Phase 2: 0.5-second Lock-On Hold
+!ifdef NTSC_BUILD {
+    lda #30                     ; 30 frames = 0.5s @ 60 Hz NTSC
+} else {
+    lda #25                     ; 25 frames = 0.5s @ 50 Hz PAL
+}
+    sta g_enemy_roam_timer + 0
+    lda #SFX_LOW_ENERGY
+    jsr sound_play_sfx
+    jmp @next_enemy_upd
+
+@ase_lockon:
+    ; Stay completely still for 0.5 seconds, pulsing a final chirp right before the drop
+    dec g_enemy_roam_timer + 0
+    beq @ase_enter_plummet
+    lda g_enemy_roam_timer + 0
+    cmp #10
+    bne @ase_lock_wait
+    lda #SFX_LOW_ENERGY
+    jsr sound_play_sfx
+@ase_lock_wait:
+    jmp @next_enemy_upd
+
+@ase_enter_plummet:
+    lda #3
+    sta g_enemy_phase + 0       ; Enter Phase 3: High-Speed Ram Plummet!
+    ; Fire an aimed 3-shot from the top as it launches the plummet!
+    jsr enemies_check_player_proximity
+    bcs @ase_plummet_sfx_only
+    jsr enemies_fire_aimed_bullet
+    jmp @next_enemy_upd
+@ase_plummet_sfx_only:
+    lda #SFX_ENEMY_SHOT
+    jsr sound_play_sfx
+    jmp @next_enemy_upd
+
+@ase_plummet:
+    ; Dive straight down (-X) to the very bottom of the screen (X = 24)
+    lda #9                      ; 9 px/frame high-speed plummet (~0.52s top-to-bottom)
+    ldy g_enemy_hp + 0
+    cpy g_boss_enrage_thresh
+    bcs +
+    lda #11                     ; 11 px/frame when enraged (~0.42s top-to-bottom!)
++   sta s_spawn_y_temp
+    lda g_enemy_x_lo + 0
+    sec
+    sbc s_spawn_y_temp
+    sta g_enemy_x_lo + 0
+    bcs +
+    dec g_enemy_x_hi + 0
++   lda g_enemy_x_hi + 0
+    bmi @ase_hit_bottom         ; Safety clamp on negative underflow
+    bne @ase_plummet_cont       ; Still X >= 256
+    lda g_enemy_x_lo + 0
+    cmp #SPRITE_MIN_X + 1       ; Reached very bottom (X <= 24)?
+    bcs @ase_plummet_cont
+
+@ase_hit_bottom:
+    lda #SPRITE_MIN_X           ; Clamp flush to very bottom edge (X = 24)
+    sta g_enemy_x_lo + 0
+    lda #0
+    sta g_enemy_x_hi + 0
+    lda #4
+    sta g_enemy_phase + 0       ; Enter Phase 4: Brief bottom pause & Fast Retreating Rise
+    lda #4                      ; Crisp 4-frame bottom impact pause
+    sta g_enemy_roam_timer + 0
+    lda #16                     ; Fire a retreating aimed 3-shot mid-ascent!
+    sta g_enemy_reload_timer + 0
+@ase_plummet_cont:
+    jmp @next_enemy_upd
+
+@ase_rise:
+    ; Brief bottom impact pause before rising back to top third
+    lda g_enemy_roam_timer + 0
+    beq @ase_do_rise
+    dec g_enemy_roam_timer + 0
+    jmp @next_enemy_upd
+
+@ase_do_rise:
+    ; Ascend swiftly (+5 px/frame) back to top third (X = 260 = 256 + 4) while shooting!
+    lda g_enemy_x_lo + 0
+    clc
+    adc #5
+    sta g_enemy_x_lo + 0
+    bcc +
+    inc g_enemy_x_hi + 0
++   lda g_enemy_x_hi + 0
+    beq @ase_rise_shoot         ; Still X < 256 -> shoot while retreating!
+    lda g_enemy_x_lo + 0
+    cmp #4                      ; Reached X >= 260?
+    bcc @ase_rise_shoot
+
+    ; Back in top third! Resume chaotic wandering with fresh dive interval
+    lda #4
+    sta g_enemy_x_lo + 0
+    lda #1
+    sta g_enemy_x_hi + 0
+    lda #0
+    sta g_enemy_phase + 0
+    sta g_boss_hit_streak       ; Fresh 2-hit reactive ram counter for next roam cycle
+    lda #1
+    sta g_enemy_curve_timer + 0 ; Immediately roll fresh random (Vx, Vy) next frame!
+    ; Arm next interval before align & plummet (much tighter when enraged!)
+    lda g_enemy_hp + 0
+    cmp g_boss_enrage_thresh
+    bcc @ase_enrage_roam_tmr
+    jsr starfield_rand
+    and #$1f                    ; +0..31 frames jitter
+    clc
+!ifdef NTSC_BUILD {
+    adc #114                    ; 114..145 frames (~1.9..2.4s @ 60 Hz NTSC)
+} else {
+    adc #95                     ; 95..126 frames (~1.9..2.5s @ 50 Hz PAL)
+}
+    bne @ase_set_roam_tmr
+@ase_enrage_roam_tmr:
+    jsr starfield_rand
+    and #$1f                    ; +0..31 frames jitter
+    clc
+!ifdef NTSC_BUILD {
+    adc #60                     ; 60..91 frames (~1.0..1.5s enraged @ 60 Hz NTSC)
+} else {
+    adc #50                     ; 50..81 frames (~1.0..1.6s enraged @ 50 Hz PAL)
+}
+@ase_set_roam_tmr:
+    sta g_enemy_roam_timer + 0
+    lda #22                     ; Resume aimed 3-shots shortly after reaching top
+    sta g_enemy_reload_timer + 0
+    jmp @next_enemy_upd
+
+@ase_rise_shoot:
     jmp @check_shooting
 
 @check_shooting:
@@ -2742,16 +3679,20 @@ enemies_update:
     beq @check_left_x
     lda g_enemy_x_lo, x
     cmp #69                     ; 256 + 69 = 325
-    bcs @next_enemy_upd
+    bcs @skip_fire_next
     jmp @can_fire
 @check_left_x:
     lda g_enemy_x_lo, x
     cmp #50
-    bcc @next_enemy_upd
+    bcc @skip_fire_next
 
 @can_fire:
     dec g_enemy_reload_timer, x
-    bne @next_enemy_upd
+    beq @check_clutch_fire
+@skip_fire_next:
+    jmp @next_enemy_upd
+
+@check_clutch_fire:
 
     ; 1 HP Clutch Relief: dial back bullet frequency when player is in clutch state
     lda g_clutch_timer_lo
@@ -2778,6 +3719,38 @@ enemies_update:
     jmp @next_enemy_upd
 
 @rearm_and_fire:
+    ; Dedicated faster reload cadence for 4-sprite meta-bosses (accelerates when enraged <= 50% HP)
+    cpx #0
+    bne @rearm_standard
+    lda g_boss_meta_type
+    beq @rearm_standard
+    txa
+    pha
+    jsr starfield_rand
+    and #$0f                    ; 0..15 frames jitter
+    sta s_reload_temp
+    lda g_enemy_hp + 0
+    cmp g_boss_enrage_thresh
+    bcc @boss_enrage_reload
+!ifdef NTSC_BUILD {
+    lda #38                     ; 38..53 frames (~0.63..0.88s @ 60 Hz NTSC)
+} else {
+    lda #32                     ; 32..47 frames (~0.64..0.94s @ 50 Hz PAL)
+}
+    bne @boss_store_reload
+@boss_enrage_reload:
+!ifdef NTSC_BUILD {
+    lda #31                     ; 31..46 frames (~0.52..0.77s enraged @ 60 Hz NTSC)
+} else {
+    lda #26                     ; 26..41 frames (~0.52..0.82s enraged @ 50 Hz PAL)
+}
+@boss_store_reload:
+    clc
+    adc s_reload_temp
+    sta s_reload_temp
+    jmp @rearm_done
+
+@rearm_standard:
     ; Reload timer reached 0: re-arm
     ldy g_enemy_archetype, x
     txa
@@ -2943,7 +3916,13 @@ enemies_check_player_proximity:
 
     ; 2. Calculate 8-bit Delta Y = |enemy_y - player_y|
     lda g_enemy_y, x
-    sec
+    cpx #0
+    bne +
+    ldy g_boss_meta_type
+    beq +
+    clc
+    adc #10                     ; Center of 42px-tall Big Skull relative to 21px sprite
++   sec
     sbc g_player_y
     bpl +
     eor #$ff
@@ -2991,6 +3970,26 @@ enemies_check_player_proximity:
 enemies_fire_aimed_bullet:
     stx s_enemy_slot_temp
 
+    ; Meta-bosses use 4 hardware sprites: allow up to 2 simultaneous active 3-shots
+    ; (Player 0 + Player Shot 1 + 4 Boss + 2 Boss Shots = 8 hardware sprites!)
+    cpx #0
+    bne @find_bullet_slot
+    lda g_boss_meta_type
+    beq @find_bullet_slot
+    lda #0
+    ldy #MAX_ENEMY_BULLETS - 1
+-   ldx g_bullet_active, y
+    beq +
+    clc
+    adc #1
++   dey
+    bpl -
+    ldx s_enemy_slot_temp       ; Restore X = 0
+    cmp #2
+    bcc @find_bullet_slot
+    rts
+
+@find_bullet_slot:
     ; Find free bullet slot (0..3)
     ldy #0
 -   lda g_bullet_active, y
@@ -3014,14 +4013,21 @@ enemies_fire_aimed_bullet:
     sbc #0
     sta g_bullet_x_hi, y
 
+    sty s_shot_slot_temp
     lda g_enemy_y, x
     clc
     adc #8                      ; Centered vertically on 21px sprite
+    cpx #0
+    bne +
+    ldy g_boss_meta_type
+    beq +
+    clc
+    adc #2                      ; +10 total: centers 21px 3-shot on 42px Big Skull mouth
++   ldy s_shot_slot_temp
     sta g_bullet_y, y
 
     ; Speed & Type from archetype tables
     ; Save shot speed & type
-    sty s_shot_slot_temp
     ldy g_enemy_archetype, x
     lda enemy_table_shot_type, y
     tax                         ; X = shot type
@@ -3242,6 +4248,98 @@ multiplexer_export:
     cpx #MAX_ENEMIES
     bne @export_enemies
 
+    ; 1b. If a 4-sprite meta-boss is active and alive in Slot 0, expand to 4 sprites (v_spr 0..3)
+    lda g_boss_meta_type
+    beq @skip_big_skull_exp
+    lda g_enemy_active + 0
+    beq @skip_big_skull_exp
+    lda g_enemy_exploding + 0
+    beq @check_boss_warp_vis
+@skip_big_skull_exp:
+    jmp @export_bullets_start
+
+@check_boss_warp_vis:
+    ; If Dreadnought is hidden during warp flicker or subspace, suppress all 4 sprites
+    lda g_boss_warp_flags
+    and #$01
+    beq @do_big_skull_exp
+    lda #0
+    sta v_spr_active + 0
+    sta v_spr_active + 1
+    sta v_spr_active + 2
+    sta v_spr_active + 3
+    jmp @export_bullets_start
+
+@do_big_skull_exp:
+
+    ; Compute right column X2 = X + 24 and bottom row Y2 = Y + 21
+    lda g_enemy_x_lo + 0
+    clc
+    adc #24
+    sta s_boss_x2_lo
+    lda g_enemy_x_hi + 0
+    adc #0
+    sta s_boss_x2_hi
+
+    lda g_enemy_y + 0
+    clc
+    adc #21
+    sta s_boss_y2
+
+    ; Enable & set multicolor for all 4 boss quadrants (v_spr 0..3)
+    lda #1
+    sta v_spr_active + 0
+    sta v_spr_active + 1
+    sta v_spr_active + 2
+    sta v_spr_active + 3
+    sta v_spr_mc + 0
+    sta v_spr_mc + 1
+    sta v_spr_mc + 2
+    sta v_spr_mc + 3
+
+    lda g_enemy_color + 0
+    sta v_spr_color + 0
+    sta v_spr_color + 1
+    sta v_spr_color + 2
+    sta v_spr_color + 3
+
+    ; Left column X (TL=0, BL=2)
+    lda g_enemy_x_lo + 0
+    sta v_spr_x_lo + 0
+    sta v_spr_x_lo + 2
+    lda g_enemy_x_hi + 0
+    sta v_spr_x_hi + 0
+    sta v_spr_x_hi + 2
+
+    ; Right column X+24 (TR=1, BR=3)
+    lda s_boss_x2_lo
+    sta v_spr_x_lo + 1
+    sta v_spr_x_lo + 3
+    lda s_boss_x2_hi
+    sta v_spr_x_hi + 1
+    sta v_spr_x_hi + 3
+
+    ; Top row Y (TL=0, TR=1) & Bottom row Y+21 (BL=2, BR=3)
+    lda g_enemy_y + 0
+    sta v_spr_y + 0
+    sta v_spr_y + 1
+    lda s_boss_y2
+    sta v_spr_y + 2
+    sta v_spr_y + 3
+
+    ; Assign the 4 meta-sprite block pointers (TL, TR, BL, BR are contiguous)
+    ldy g_boss_meta_type
+    lda boss_meta_ptr_table, y
+    sta v_spr_ptr + 0
+    clc
+    adc #1
+    sta v_spr_ptr + 1
+    adc #1
+    sta v_spr_ptr + 2
+    adc #1
+    sta v_spr_ptr + 3
+
+@export_bullets_start:
     ; 2. Export 4 Enemy Bullets (Virtual 12..15)
     ldx #0
 @export_bullets:
@@ -3391,8 +4489,9 @@ multiplexer_sort:
     ; Insertion sort if g_sort_count >= 2
     lda g_sort_count
     cmp #2
-    bcc @sort_done
-
+    bcs +
+    rts
++
     ldx #1
 @sort_outer:
     stx s_sort_i
@@ -3431,6 +4530,125 @@ multiplexer_sort:
     cpx g_sort_count
     bcc @sort_outer
 
+    ; Boss Priority Guarantee:
+    ; When a 4-sprite meta-boss is visible and > 6 sprites are active, ensure all
+    ; 4 boss quadrants (virtual indices 0..3) sit inside the primary hardware batch
+    ; g_sort_order[0..5] so a boss quadrant can NEVER be dropped by a late mux IRQ.
+    lda g_sort_count
+    cmp #7
+    bcc @sort_early_rts
+    lda g_boss_meta_type
+    beq @sort_early_rts
+    lda v_spr_active + 0
+    bne @boss_prio_start
+@sort_early_rts:
+    rts
+
+@boss_prio_start:
+    ; Scan overflow entries [6..g_sort_count-1] for any boss quadrant (< 4)
+    lda #0
+    sta s_active_count          ; Flag: 1 if any swap occurred (needs quick re-sort)
+    ldx #6
+@boss_prio_scan:
+    lda g_sort_order, x
+    cmp #4
+    bcs @boss_prio_next
+    ; Found boss quadrant at overflow index X: swap with highest-index non-boss in [0..5]
+    sta s_sort_key_idx
+    ldy #5
+@boss_find_victim:
+    lda g_sort_order, y
+    cmp #4
+    bcs @boss_do_swap
+    dey
+    bpl @boss_find_victim
+    bmi @boss_prio_next
+@boss_do_swap:
+    sta g_sort_order, x         ; Move non-boss sprite to overflow index X
+    lda s_sort_key_idx
+    sta g_sort_order, y         ; Move boss quadrant into primary hardware slot Y
+    lda #1
+    sta s_active_count
+@boss_prio_next:
+    inx
+    cpx g_sort_count
+    bcc @boss_prio_scan
+
+    lda s_active_count
+    beq @sort_early_rts
+
+    ; Re-sort primary batch g_sort_order[0..5] ascending by Y
+    ldx #1
+@resort_p_outer:
+    stx s_sort_i
+    lda g_sort_order, x
+    sta s_sort_key_idx
+    tay
+    lda v_spr_y, y
+    sta s_sort_key_y
+    stx s_sort_j
+@resort_p_inner:
+    ldx s_sort_j
+    beq @resort_p_ins
+    dex
+    lda g_sort_order, x
+    tay
+    lda v_spr_y, y
+    cmp s_sort_key_y
+    bcc @resort_p_ins
+    beq @resort_p_ins
+    lda g_sort_order, x
+    ldx s_sort_j
+    sta g_sort_order, x
+    dec s_sort_j
+    jmp @resort_p_inner
+@resort_p_ins:
+    ldx s_sort_j
+    lda s_sort_key_idx
+    sta g_sort_order, x
+    inc s_sort_i
+    ldx s_sort_i
+    cpx #6
+    bcc @resort_p_outer
+
+    ; Re-sort overflow tail g_sort_order[6..g_sort_count-1] if >= 8 sprites
+    lda g_sort_count
+    cmp #8
+    bcc @sort_done
+    ldx #7
+@resort_o_outer:
+    stx s_sort_i
+    lda g_sort_order, x
+    sta s_sort_key_idx
+    tay
+    lda v_spr_y, y
+    sta s_sort_key_y
+    stx s_sort_j
+@resort_o_inner:
+    ldx s_sort_j
+    cpx #6
+    beq @resort_o_ins
+    dex
+    lda g_sort_order, x
+    tay
+    lda v_spr_y, y
+    cmp s_sort_key_y
+    bcc @resort_o_ins
+    beq @resort_o_ins
+    lda g_sort_order, x
+    ldx s_sort_j
+    sta g_sort_order, x
+    dec s_sort_j
+    jmp @resort_o_inner
+@resort_o_ins:
+    ldx s_sort_j
+    lda s_sort_key_idx
+    sta g_sort_order, x
+    inc s_sort_i
+    ldx s_sort_i
+    cpx g_sort_count
+    bcc @resort_o_outer
+
 @sort_done:
     rts
 
@@ -3439,6 +4657,7 @@ multiplexer_sort:
 ; Purpose: Loads first batch (up to 6) into Hardware Sprites 2..7 and primes IRQ.
 ; ==============================================================================
 multiplexer_prime:
+    sei                         ; Atomic VIC-II sprite & multiplexer IRQ handoff
     lda g_sort_count
     bne @have_sprites
 
@@ -3448,6 +4667,7 @@ multiplexer_prime:
     sta VIC_SPR_ENABLE
     lda #0
     sta g_multiplexer_active
+    cli
     rts
 
 @have_sprites:
@@ -3557,15 +4777,7 @@ multiplexer_prime:
     cmp #7
     bcc @no_multiplex
 
-    lda #1
-    sta g_multiplexer_active
-    lda #0
-    sta g_irq_curr_virt         ; Virtual 0 finishes first
-    sta g_irq_phys_slot         ; Physical slot 0 (Sprite 2) will be reloaded
-    lda #6
-    sta g_irq_next_virt         ; Virtual 6 waiting to load
-
-    ; First trigger line = v_spr_y[g_sort_order[0]] + 21
+    ; First trigger line = v_spr_y[g_sort_order[0]] + 21 (compute BEFORE enabling IRQ flag!)
     ldy g_sort_order + 0
     lda v_spr_y, y
     clc
@@ -3577,11 +4789,21 @@ multiplexer_prime:
     bcs +
     lda #64
 +   sta g_multiplexer_first_raster
+
+    lda #0
+    sta g_irq_curr_virt         ; Virtual 0 finishes first
+    sta g_irq_phys_slot         ; Physical slot 0 (Sprite 2) will be reloaded
+    lda #6
+    sta g_irq_next_virt         ; Virtual 6 waiting to load
+    lda #1
+    sta g_multiplexer_active
+    cli
     rts
 
 @no_multiplex:
     lda #0
     sta g_multiplexer_active
+    cli
     rts
 
 ; ==============================================================================

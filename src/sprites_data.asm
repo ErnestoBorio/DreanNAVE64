@@ -1,11 +1,15 @@
 ; ==============================================================================
-; SPRITES_DATA.ASM - Complete 23 Hardware Sprite Definitions
+; SPRITES_DATA.ASM - Complete 39 Hardware Sprite Definitions
 ; ==============================================================================
-; Total: 23 Sprites x 64 bytes = 1,472 bytes ($05C0: $3000 - $35BF)
+; Total: 39 Sprites x 64 bytes = 2,496 bytes ($09C0: $3000 - $39BF)
 ; Each sprite consists of 63 data bytes (21 rows x 3 bytes) + 1 padding byte.
 ; Sprites 1..17 are imported from the master sprite sheet.
 ; Sprites 18..20 provide the new Bonus items (B, E, P).
 ; Sprites 21..23 provide the 3-frame monochrome explosion sequence.
+; Sprites 24..27 provide the 4-sprite (2x2) multicolor Big Skull boss.
+; Sprites 28..31 provide the 4-sprite (2x2) multicolor Big Scorpion boss.
+; Sprites 32..35 provide the 4-sprite (2x2) multicolor Dreadnought boss.
+; Sprites 36..39 provide the 4-sprite (2x2) multicolor All-Seeing Eye boss.
 ; ==============================================================================
 
 ; ------------------------------------------------------------------------------
@@ -34,6 +38,22 @@ SPRITE_PTR_BONUS_P         = 211  ; Sprite 20: Bonus P - Evolution Level-Up (Mul
 SPRITE_PTR_EXPLOSION_1     = 212  ; Sprite 21: Explosion Frame 1 (Monochrome Hi-Res)
 SPRITE_PTR_EXPLOSION_2     = 213  ; Sprite 22: Explosion Frame 2 (Monochrome Hi-Res)
 SPRITE_PTR_EXPLOSION_3     = 214  ; Sprite 23: Explosion Frame 3 (Monochrome Hi-Res)
+SPRITE_PTR_BIG_SKULL_TL    = 215  ; Sprite 24: Big Skull Boss Top-Left (X+0, Y+0) (Multicolor)
+SPRITE_PTR_BIG_SKULL_TR    = 216  ; Sprite 25: Big Skull Boss Top-Right (X+24, Y+0) (Multicolor)
+SPRITE_PTR_BIG_SKULL_BL    = 217  ; Sprite 26: Big Skull Boss Bottom-Left (X+0, Y+21) (Multicolor)
+SPRITE_PTR_BIG_SKULL_BR    = 218  ; Sprite 27: Big Skull Boss Bottom-Right (X+24, Y+21) (Multicolor)
+SPRITE_PTR_BIG_SCORPION_TL = 219  ; Sprite 28: Big Scorpion Boss Top-Left (X+0, Y+0) (Multicolor)
+SPRITE_PTR_BIG_SCORPION_TR = 220  ; Sprite 29: Big Scorpion Boss Top-Right (X+24, Y+0) (Multicolor)
+SPRITE_PTR_BIG_SCORPION_BL = 221  ; Sprite 30: Big Scorpion Boss Bottom-Left (X+0, Y+21) (Multicolor)
+SPRITE_PTR_BIG_SCORPION_BR = 222  ; Sprite 31: Big Scorpion Boss Bottom-Right (X+24, Y+21) (Multicolor)
+SPRITE_PTR_DREADNOUGHT_TL  = 223  ; Sprite 32: Dreadnought Boss Top-Left (X+0, Y+0) (Multicolor)
+SPRITE_PTR_DREADNOUGHT_TR  = 224  ; Sprite 33: Dreadnought Boss Top-Right (X+24, Y+0) (Multicolor)
+SPRITE_PTR_DREADNOUGHT_BL  = 225  ; Sprite 34: Dreadnought Boss Bottom-Left (X+0, Y+21) (Multicolor)
+SPRITE_PTR_DREADNOUGHT_BR  = 226  ; Sprite 35: Dreadnought Boss Bottom-Right (X+24, Y+21) (Multicolor)
+SPRITE_PTR_ALL_SEEING_EYE_TL = 227 ; Sprite 36: All-Seeing Eye Boss Top-Left (X+0, Y+0) (Multicolor)
+SPRITE_PTR_ALL_SEEING_EYE_TR = 228 ; Sprite 37: All-Seeing Eye Boss Top-Right (X+24, Y+0) (Multicolor)
+SPRITE_PTR_ALL_SEEING_EYE_BL = 229 ; Sprite 38: All-Seeing Eye Boss Bottom-Left (X+0, Y+21) (Multicolor)
+SPRITE_PTR_ALL_SEEING_EYE_BR = 230 ; Sprite 39: All-Seeing Eye Boss Bottom-Right (X+24, Y+21) (Multicolor)
 
 ; Default alias for primary player ship
 SPRITE_PTR_PLAYER_SHIP     = 192
@@ -660,7 +680,439 @@ g_sprite_explosion_3:
     !byte $00                  ; 64th padding byte
 
 ; ------------------------------------------------------------------------------
-; Table of pointers to all 23 sprite blocks (low/high bytes)
+; Sprite 24: Big Skull Boss - Top-Left (Jaw/Left in TATE: X+0, Y+0) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_big_skull_tl:
+    !byte $00, $00, $00
+    !byte $01, $00, $00
+    !byte $05, $40, $00
+    !byte $05, $40, $00
+    !byte $05, $40, $00
+    !byte $15, $c0, $00
+    !byte $55, $c0, $00
+    !byte $55, $40, $00
+    !byte $55, $40, $00
+    !byte $1d, $50, $01
+    !byte $00, $5f, $0d
+    !byte $00, $3d, $75
+    !byte $00, $35, $75
+    !byte $00, $15, $05
+    !byte $00, $1c, $15
+    !byte $00, $54, $55
+    !byte $03, $5c, $15
+    !byte $01, $54, $55
+    !byte $01, $70, $d1
+    !byte $01, $51, $50
+    !byte $01, $70, $d5
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 25: Big Skull Boss - Top-Right (Cranium/Left in TATE: X+24, Y+0) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_big_skull_tr:
+    !byte $00, $04, $00
+    !byte $00, $14, $00
+    !byte $00, $15, $00
+    !byte $00, $15, $40
+    !byte $00, $35, $50
+    !byte $00, $35, $50
+    !byte $00, $15, $50
+    !byte $00, $17, $40
+    !byte $50, $f4, $00
+    !byte $57, $fc, $00
+    !byte $55, $5c, $00
+    !byte $55, $57, $00
+    !byte $51, $57, $00
+    !byte $41, $55, $00
+    !byte $21, $d5, $c0
+    !byte $21, $75, $c0
+    !byte $21, $5f, $40
+    !byte $45, $55, $40
+    !byte $55, $55, $40
+    !byte $55, $57, $c0
+    !byte $57, $5d, $40
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 26: Big Skull Boss - Bottom-Left (Jaw/Right in TATE: X+0, Y+21) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_big_skull_bl:
+    !byte $01, $51, $50
+    !byte $01, $70, $d1
+    !byte $01, $54, $55
+    !byte $03, $5c, $15
+    !byte $00, $54, $55
+    !byte $00, $1c, $15
+    !byte $00, $15, $05
+    !byte $00, $35, $75
+    !byte $00, $3d, $75
+    !byte $00, $5f, $0d
+    !byte $1d, $50, $01
+    !byte $55, $40, $00
+    !byte $55, $40, $00
+    !byte $55, $c0, $00
+    !byte $15, $c0, $00
+    !byte $05, $40, $00
+    !byte $05, $40, $00
+    !byte $05, $40, $00
+    !byte $01, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 27: Big Skull Boss - Bottom-Right (Cranium/Right in TATE: X+24, Y+21) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_big_skull_br:
+    !byte $55, $f5, $40
+    !byte $55, $75, $c0
+    !byte $45, $d7, $40
+    !byte $21, $57, $40
+    !byte $21, $5d, $40
+    !byte $21, $5d, $c0
+    !byte $41, $75, $c0
+    !byte $51, $55, $00
+    !byte $55, $57, $00
+    !byte $55, $5f, $00
+    !byte $57, $fc, $00
+    !byte $50, $f4, $00
+    !byte $00, $17, $40
+    !byte $00, $15, $50
+    !byte $00, $35, $50
+    !byte $00, $35, $50
+    !byte $00, $15, $40
+    !byte $00, $15, $00
+    !byte $00, $15, $00
+    !byte $00, $04, $00
+    !byte $00, $00, $00
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 28: Big Scorpion Boss - Top-Left (X+0, Y+0) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_big_scorpion_tl:
+    !byte $00, $00, $00
+    !byte $00, $40, $00
+    !byte $01, $50, $00
+    !byte $05, $54, $40
+    !byte $15, $54, $70
+    !byte $d3, $d4, $10
+    !byte $51, $d7, $10
+    !byte $41, $0d, $10
+    !byte $41, $05, $10
+    !byte $c4, $03, $14
+    !byte $00, $11, $04
+    !byte $00, $5d, $14
+    !byte $00, $47, $10
+    !byte $01, $45, $70
+    !byte $01, $07, $d1
+    !byte $03, $0d, $57
+    !byte $00, $35, $57
+    !byte $00, $35, $97
+    !byte $00, $d6, $97
+    !byte $0d, $56, $5d
+    !byte $00, $15, $75
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 29: Big Scorpion Boss - Top-Right (X+24, Y+0) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_big_scorpion_tr:
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $c0, $00, $00
+    !byte $40, $00, $00
+    !byte $50, $00, $00
+    !byte $10, $00, $00
+    !byte $10, $00, $00
+    !byte $50, $50, $00
+    !byte $41, $5c, $00
+    !byte $41, $57, $00
+    !byte $01, $35, $00
+    !byte $01, $07, $00
+    !byte $43, $01, $c0
+    !byte $40, $05, $40
+    !byte $77, $5d, $40
+    !byte $d5, $d7, $00
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 30: Big Scorpion Boss - Bottom-Left (X+0, Y+21) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_big_scorpion_bl:
+    !byte $00, $15, $75
+    !byte $0d, $56, $5d
+    !byte $00, $d6, $97
+    !byte $00, $35, $97
+    !byte $00, $35, $57
+    !byte $03, $0f, $57
+    !byte $01, $05, $f1
+    !byte $01, $47, $10
+    !byte $00, $47, $10
+    !byte $00, $5d, $14
+    !byte $00, $11, $04
+    !byte $c4, $01, $04
+    !byte $41, $01, $14
+    !byte $41, $07, $10
+    !byte $51, $d5, $10
+    !byte $d1, $d4, $30
+    !byte $17, $54, $00
+    !byte $05, $54, $00
+    !byte $01, $50, $00
+    !byte $00, $50, $00
+    !byte $00, $00, $00
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 31: Big Scorpion Boss - Bottom-Right (X+24, Y+21) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_big_scorpion_br:
+    !byte $d5, $d5, $00
+    !byte $77, $50, $00
+    !byte $40, $00, $00
+    !byte $40, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $40, $00, $00
+    !byte $50, $00, $00
+    !byte $10, $00, $00
+    !byte $10, $00, $00
+    !byte $50, $00, $00
+    !byte $40, $00, $00
+    !byte $c0, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 32: Dreadnought Boss - Top-Left (X+0, Y+0) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_dreadnought_tl:
+    !byte $00, $00, $01
+    !byte $00, $00, $35
+    !byte $00, $0f, $d5
+    !byte $00, $55, $55
+    !byte $00, $35, $55
+    !byte $00, $00, $d7
+    !byte $00, $00, $37
+    !byte $00, $00, $35
+    !byte $00, $00, $15
+    !byte $00, $0f, $55
+    !byte $03, $d5, $55
+    !byte $35, $55, $55
+    !byte $55, $55, $5f
+    !byte $15, $55, $7d
+    !byte $0f, $ff, $d5
+    !byte $05, $55, $d5
+    !byte $03, $55, $57
+    !byte $00, $f5, $57
+    !byte $00, $0f, $5c
+    !byte $00, $00, $dc
+    !byte $00, $35, $5f
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 33: Dreadnought Boss - Top-Right (X+24, Y+0) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_dreadnought_tr:
+    !byte $55, $40, $00
+    !byte $55, $5c, $00
+    !byte $55, $57, $00
+    !byte $55, $55, $c0
+    !byte $ff, $55, $c0
+    !byte $00, $d7, $00
+    !byte $00, $dc, $00
+    !byte $ff, $5c, $00
+    !byte $55, $5f, $70
+    !byte $55, $55, $5c
+    !byte $55, $55, $57
+    !byte $55, $55, $57
+    !byte $ff, $f5, $57
+    !byte $55, $7f, $5c
+    !byte $55, $57, $f0
+    !byte $fd, $55, $5c
+    !byte $03, $55, $57
+    !byte $23, $d5, $57
+    !byte $a8, $75, $d5
+    !byte $a8, $75, $95
+    !byte $ab, $75, $95
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 34: Dreadnought Boss - Bottom-Left (X+0, Y+21) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_dreadnought_bl:
+    !byte $00, $35, $5f
+    !byte $00, $00, $dc
+    !byte $00, $0f, $5c
+    !byte $00, $f5, $57
+    !byte $03, $55, $57
+    !byte $05, $55, $d5
+    !byte $0f, $ff, $d5
+    !byte $15, $55, $7d
+    !byte $55, $55, $5f
+    !byte $35, $55, $55
+    !byte $03, $d5, $55
+    !byte $00, $0f, $55
+    !byte $00, $00, $15
+    !byte $00, $00, $35
+    !byte $00, $00, $37
+    !byte $00, $00, $d7
+    !byte $00, $35, $55
+    !byte $00, $55, $55
+    !byte $00, $0f, $d5
+    !byte $00, $00, $35
+    !byte $00, $00, $01
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 35: Dreadnought Boss - Bottom-Right (X+24, Y+21) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_dreadnought_br:
+    !byte $ab, $75, $95
+    !byte $a8, $75, $95
+    !byte $a8, $75, $d5
+    !byte $23, $d5, $57
+    !byte $03, $55, $57
+    !byte $fd, $55, $5c
+    !byte $55, $57, $f0
+    !byte $55, $7f, $5c
+    !byte $ff, $f5, $57
+    !byte $55, $55, $57
+    !byte $55, $55, $57
+    !byte $55, $55, $5c
+    !byte $55, $5f, $70
+    !byte $ff, $5c, $00
+    !byte $00, $dc, $00
+    !byte $00, $d7, $00
+    !byte $ff, $55, $c0
+    !byte $55, $55, $c0
+    !byte $55, $57, $00
+    !byte $55, $5c, $00
+    !byte $55, $40, $00
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 36: All-Seeing Eye Boss - Top-Left (X+0, Y+0) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_all_seeing_eye_tl:
+    !byte $c0, $00, $00
+    !byte $f0, $00, $00
+    !byte $5c, $00, $00
+    !byte $5f, $00, $00
+    !byte $5d, $40, $00
+    !byte $5d, $70, $00
+    !byte $fd, $74, $00
+    !byte $5d, $75, $00
+    !byte $5d, $75, $c0
+    !byte $5f, $f5, $d0
+    !byte $5d, $d5, $d4
+    !byte $f5, $ff, $c7
+    !byte $5d, $d5, $03
+    !byte $5d, $d4, $10
+    !byte $5f, $f4, $54
+    !byte $5d, $70, $54
+    !byte $fd, $71, $55
+    !byte $5d, $71, $69
+    !byte $5d, $41, $aa
+    !byte $5d, $46, $aa
+    !byte $5f, $c6, $82
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 37: All-Seeing Eye Boss - Top-Right (X+24, Y+0) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_all_seeing_eye_tr:
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $40, $00, $00
+    !byte $50, $00, $00
+    !byte $5c, $00, $00
+    !byte $1d, $00, $00
+    !byte $1d, $40, $00
+    !byte $1d, $70, $00
+    !byte $0f, $f4, $00
+    !byte $8d, $75, $00
+    !byte $85, $75, $c0
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 38: All-Seeing Eye Boss - Bottom-Left (X+0, Y+21) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_all_seeing_eye_bl:
+    !byte $fd, $46, $82
+    !byte $57, $46, $81
+    !byte $57, $46, $a5
+    !byte $57, $c1, $a5
+    !byte $57, $71, $69
+    !byte $fd, $71, $55
+    !byte $5d, $70, $54
+    !byte $5d, $74, $10
+    !byte $5f, $d5, $03
+    !byte $5d, $75, $c7
+    !byte $fd, $75, $d4
+    !byte $5d, $7f, $d0
+    !byte $5d, $75, $c0
+    !byte $57, $f5, $00
+    !byte $5d, $74, $00
+    !byte $fd, $70, $00
+    !byte $5d, $40, $00
+    !byte $5d, $00, $00
+    !byte $5c, $00, $00
+    !byte $50, $00, $00
+    !byte $c0, $00, $00
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 39: All-Seeing Eye Boss - Bottom-Right (X+24, Y+21) (Multicolor)
+; ------------------------------------------------------------------------------
+g_sprite_all_seeing_eye_br:
+    !byte $85, $7f, $c0
+    !byte $4d, $75, $00
+    !byte $4f, $f4, $00
+    !byte $0d, $70, $00
+    !byte $1d, $40, $00
+    !byte $1d, $00, $00
+    !byte $1c, $00, $00
+    !byte $50, $00, $00
+    !byte $40, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Table of pointers to all 39 sprite blocks (low/high bytes)
 ; ------------------------------------------------------------------------------
 g_all_sprites_lo:
     !byte <g_sprite_player_ship_1
@@ -686,6 +1138,22 @@ g_all_sprites_lo:
     !byte <g_sprite_explosion_1
     !byte <g_sprite_explosion_2
     !byte <g_sprite_explosion_3
+    !byte <g_sprite_big_skull_tl
+    !byte <g_sprite_big_skull_tr
+    !byte <g_sprite_big_skull_bl
+    !byte <g_sprite_big_skull_br
+    !byte <g_sprite_big_scorpion_tl
+    !byte <g_sprite_big_scorpion_tr
+    !byte <g_sprite_big_scorpion_bl
+    !byte <g_sprite_big_scorpion_br
+    !byte <g_sprite_dreadnought_tl
+    !byte <g_sprite_dreadnought_tr
+    !byte <g_sprite_dreadnought_bl
+    !byte <g_sprite_dreadnought_br
+    !byte <g_sprite_all_seeing_eye_tl
+    !byte <g_sprite_all_seeing_eye_tr
+    !byte <g_sprite_all_seeing_eye_bl
+    !byte <g_sprite_all_seeing_eye_br
 
 g_all_sprites_hi:
     !byte >g_sprite_player_ship_1
@@ -711,3 +1179,19 @@ g_all_sprites_hi:
     !byte >g_sprite_explosion_1
     !byte >g_sprite_explosion_2
     !byte >g_sprite_explosion_3
+    !byte >g_sprite_big_skull_tl
+    !byte >g_sprite_big_skull_tr
+    !byte >g_sprite_big_skull_bl
+    !byte >g_sprite_big_skull_br
+    !byte >g_sprite_big_scorpion_tl
+    !byte >g_sprite_big_scorpion_tr
+    !byte >g_sprite_big_scorpion_bl
+    !byte >g_sprite_big_scorpion_br
+    !byte >g_sprite_dreadnought_tl
+    !byte >g_sprite_dreadnought_tr
+    !byte >g_sprite_dreadnought_bl
+    !byte >g_sprite_dreadnought_br
+    !byte >g_sprite_all_seeing_eye_tl
+    !byte >g_sprite_all_seeing_eye_tr
+    !byte >g_sprite_all_seeing_eye_bl
+    !byte >g_sprite_all_seeing_eye_br

@@ -50,6 +50,7 @@ s_prev_debug_key:      !byte 0   ; 10: Previous frame debug key (edge detector)
 g_debug_border_timer:  !byte 0   ; 11: Countdown frames for border flash feedback
 s_scan_portb:          !byte 0   ; 12: Saved Port B reading to prevent register clobbering
 s_prev_f3_key:         !byte 0   ; 13: Previous frame Shift+F3 state (edge detector)
+s_joy2_active:         !byte 0   ; 14: 1 if Joystick Port 2 is actively grounding PA0..PA4
 
 ; ==============================================================================
 ; Subroutine: input_init
@@ -60,7 +61,7 @@ input_init:
     sta CIA1_DIR_A      ; Port A = Input mode
     sta CIA1_DIR_B      ; Port B = Input mode
 
-    ldx #13
+    ldx #14
 -   sta g_input_up, x
     dex
     bpl -
@@ -89,13 +90,24 @@ input_update:
     bpl -
 
     ; --------------------------------------------------------------------------
+    ; Step 0: Detect if Joystick Port 2 is actively grounding PA0..PA4.
+    ; When Joy 2 is pressed, PA0..PA4 crosstalk can falsely pull PB4 low during
+    ; keyboard column scans and trigger DEBUG_BUILD 'C' (clear) or 'B' (boss)!
+    ; --------------------------------------------------------------------------
+    lda #$00
+    sta CIA1_DIR_A
+    sta CIA1_DIR_B
+    lda CIA1_DATA_A
+    and #$1f
+    eor #$1f                    ; 0 = idle, non-zero = Joy 2 grounding PA0..PA4
+    sta s_joy2_active
+
+    ; --------------------------------------------------------------------------
     ; Step 1: Scan Keyboard Matrix (Supports Full 8-Way Diagonals & De-Ghosting)
     ; --------------------------------------------------------------------------
-    ; Configure Port A as outputs ($FF) to drive columns and Port B as inputs ($00)
+    ; Configure Port A as outputs ($FF) to drive columns (Port B is already $00)
     lda #$ff
     sta CIA1_DIR_A
-    lda #$00
-    sta CIA1_DIR_B
 
     ; --- Column 7 ($7F = %01111111): Shortcuts '1' (PB0), '2' (PB3) ---
     lda #$7f
@@ -188,7 +200,12 @@ input_update:
     inc g_input_right
 +
 !ifdef DEBUG_BUILD {
-    lda #7
+    lda s_scan_portb
+    and #$10            ; Bit 4: 'B' (0 = pressed) -> Trigger Boss Duel
+    bne +
+    lda #10
+    sta s_current_debug_key
++   lda #7
     jsr check_col_shortcuts
 }
 
@@ -377,23 +394,44 @@ input_update:
     sta s_prev_fire
 
     ; --------------------------------------------------------------------------
-    ; Step 5: Evaluate Edge-Triggered Spawn Shortcuts (Keys 1..8, C=Clear)
+    ; Step 5: Evaluate Edge-Triggered Spawn Shortcuts (Keys 1..8, C=Clear, B=Boss)
     ; --------------------------------------------------------------------------
 !ifdef DEBUG_BUILD {
+    ; Suppress debug shortcuts when Joystick Port 2 is active (prevents CIA1 PA/PB crosstalk)
+    lda s_joy2_active
+    bne @debug_eval_done
     lda s_current_debug_key
     beq @no_debug_key
     cmp s_prev_debug_key
     beq @debug_eval_done
     sta s_prev_debug_key
 
-    ; Only trigger spawn/clear during active gameplay!
+    ; Only trigger spawn/clear/boss during active gameplay!
     ldx g_game_state
     cpx #STATE_PLAYING
     bne @debug_eval_done
 
-    cmp #9                      ; Key 'C': Clear all enemies
+    cmp #9                      ; Key 'C': Clear all enemies (disabled during boss duel to prevent accidental wipe)
     bne +
+    lda g_boss_duel_active
+    bne @debug_eval_done
     jsr enemies_clear_all
+    jmp @debug_eval_done
+
++   cmp #10                     ; Key 'B': Trigger Boss Duel (rotates Skull / Scorpion / Dreadnought)
+    bne +
+    lda #0
+    sta g_boss_duel_active
+    sta g_boss_meta_type
+    sta g_boss_entering
+    sta g_boss_warp_flags
+    sta g_boss_hit_streak
+    sta g_boss_break_timer
+    jsr enemies_clear_minors_for_boss
+    lda #80                     ; 80-frame boss warning flash & siren
+    sta g_boss_warning_timer
+    lda #SFX_SIREN
+    jsr sound_play_sfx
     jmp @debug_eval_done
 
 +   ; Key 1..8 directly passes Archetype 1..8

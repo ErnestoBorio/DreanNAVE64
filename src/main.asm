@@ -378,7 +378,6 @@ g_game_over_timer:      !byte 0 ; Countdown timer after death (150 frames = 3.0s
 !src "src/c64_hardware.asm"
 !src "src/input.asm"
 !src "src/player.asm"
-!src "src/weapons.asm"
 
 ; Assert that base code fits safely below Title SID Music ($1021)
 !if * > $1021 {
@@ -417,24 +416,23 @@ sid_music_data:
 }
 
 ; ------------------------------------------------------------------------------
-; VIC-II Hardware Sprite Data (24 blocks x 64 bytes = 1,536 bytes: $3000 - $35FF)
+; VIC-II Hardware Sprite Data (39 blocks x 64 bytes = 2,496 bytes: $3000 - $39BF)
 ; ------------------------------------------------------------------------------
 * = $3000
 !src "src/sprites_data.asm"
 
-; Assert that all sprite data fits safely within $3600
-!if * > $3600 {
-    !error "Fatal: Sprite data exceeded $3600! Sprite collision."
+; Assert that all sprite data fits safely within $3A10
+!if * > $3a10 {
+    !error "Fatal: Sprite data exceeded $3A10! Sprite collision."
 }
 
 ; ------------------------------------------------------------------------------
-; Main Gameplay & Title Code + Bitmap Section ($3600 - $7FFF)
+; Main Gameplay Code + Title Bitmap Section ($3A10 - $7FFF)
 ; ------------------------------------------------------------------------------
-* = $3600
+* = $3a10
+!src "src/weapons.asm"
 !src "src/enemies.asm"
-!src "src/powerups.asm"
 !src "src/gamestate.asm"
-!src "src/title.asm"
 
 title_bitmap_data:
     !bin "assets/title_bitmap.bin"
@@ -445,9 +443,11 @@ title_bitmap_data:
 }
 
 ; ------------------------------------------------------------------------------
-; SID Sound Engine & High Score Subsystems ($8400+, above Title Screen RAM $8000-$83E7)
+; Powerups, Game Flow, Title, SID Sound & High Score Subsystems ($8400 - $9FFF)
 ; ------------------------------------------------------------------------------
 * = $8400
+!src "src/powerups.asm"
+!src "src/title.asm"
 !src "src/sfx.asm"
 !src "src/hiscore.asm"
 

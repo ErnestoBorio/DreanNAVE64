@@ -30,7 +30,7 @@ POWERUP_INITIAL_DELAY   = 150   ; 150 frames = 3.0 seconds at 50 Hz PAL
 POWERUP_SPAWN_INTERVAL  = 350   ; 350 frames = 7.0 seconds at 50 Hz PAL
 POWERUP_STAGE_DURATION  = 250   ; 250 frames = 5.0 seconds at 50 Hz PAL (8-bit byte)
 }
-BOMB_BOSS_DAMAGE        = 3     ; Smart Bomb deals 3 HP damage to bosses (~30% health)
+BOMB_BOSS_DAMAGE        = 5     ; Smart Bomb deals 5 HP damage to bosses (25% of 20 HP)
 
 BONUS_BOUND_MIN_X       = 36    ; Bottom boundary of bottom half roaming zone (24..320 range)
 BONUS_BOUND_MAX_X       = 160   ; Upper boundary of bottom half roaming zone (~half of 24..320)
@@ -65,6 +65,7 @@ g_bonus_spark_x_lo:     !byte 0     ; Hit spark X low byte
 g_bonus_spark_x_hi:     !byte 0     ; Hit spark X high byte (MSB)
 g_bonus_spark_y:        !byte 0     ; Hit spark Y (scanline 50..235)
 g_powerup_exploding:    !byte 0     ; Frames remaining for bonus explosion (12..0)
+g_bomb_bg_flash_timer:  !byte 0     ; Frames remaining for Smart Bomb background strobe (6..0)
 s_powerup_shot_count:   !byte 0     ; Hits by player missiles (0..15)
 s_powerup_diff_lo:      !byte 0     ; Math scratch for collision testing
 s_powerup_diff_hi:      !byte 0     ; Math scratch for collision testing
@@ -160,7 +161,10 @@ powerups_init:
     sta s_powerup_impulse_timer
     sta s_powerup_entered
     sta g_powerup_exploding
+    sta g_bomb_bg_flash_timer
     sta s_powerup_shot_count
+    lda #COLOR_BLACK
+    sta VIC_BG_COLOR0
     lda #20
     sta s_powerup_color_timer
     lda #COLOR_PURPLE
@@ -353,7 +357,26 @@ powerups_erase:
 ;          bonus hit spark countdown.
 ; ==============================================================================
 powerups_update:
-    ; 0. Countdown hit spark timer if active
+    ; 0a. Smart Bomb 10-frame full-screen strobe (alternates Energy colors & Black on BG + Border)
+    lda g_bomb_bg_flash_timer
+    beq @bomb_bg_done
+    dec g_bomb_bg_flash_timer
+    beq @bomb_bg_black
+    lda g_bomb_bg_flash_timer
+    and #$01
+    bne @bomb_bg_black          ; Odd remaining frames -> Black
+    ldx g_energy_cycle_idx
+    lda g_energy_colors, x      ; Even remaining frames -> Energy color
+    sta VIC_BG_COLOR0
+    sta VIC_BORDER_COLOR
+    jmp @bomb_bg_done
+@bomb_bg_black:
+    lda #COLOR_BLACK
+    sta VIC_BG_COLOR0
+    sta VIC_BORDER_COLOR
+@bomb_bg_done:
+
+    ; 0b. Countdown hit spark timer if active
     lda g_bonus_spark_timer
     beq +
     dec g_bonus_spark_timer
@@ -1131,11 +1154,15 @@ powerups_apply_bonus:
 ;          and awards 500 bonus points.
 ; ==============================================================================
 powerups_trigger_smart_bomb:
-    ; 1. Extended white border flash (15 frames = 0.3s)
-    lda #COLOR_WHITE
-    sta VIC_BORDER_COLOR
-    lda #15
+    ; 1. 10-frame full-screen Energy/Black strobe (border + background locked together)
+    lda #0
     sta g_debug_border_timer
+    lda #10
+    sta g_bomb_bg_flash_timer
+    ldx g_energy_cycle_idx
+    lda g_energy_colors, x
+    sta VIC_BG_COLOR0
+    sta VIC_BORDER_COLOR
 
     ; 2. Destroy all active living enemies
     ; 2. Trigger smart bomb rumble sound effect
@@ -1155,6 +1182,10 @@ powerups_trigger_smart_bomb:
     bne @bomb_kill_enemy
     lda g_boss_duel_active
     beq @bomb_kill_enemy
+    ; Skip boss if currently warp-intangible (Dreadnought in warp/subspace)
+    lda g_boss_warp_flags
+    and #$02
+    bne @bomb_next_enemy
 
     ; Boss hit by Smart Bomb: deal 2 HP damage instead of instant kill
     lda g_enemy_hp + 0
@@ -1169,7 +1200,17 @@ powerups_trigger_smart_bomb:
     sta g_enemy_flash + 0
     lda #COLOR_WHITE
     sta g_enemy_color + 0
-    jmp @bomb_next_enemy
+    ; Dreadnought emergency-warps & All-Seeing Eye retaliates with ram after Smart Bomb!
+    lda g_boss_entering
+    bne +
+    lda g_boss_meta_type
+    cmp #3
+    bcc +
+    lda g_enemy_phase + 0
+    bne +
+    lda #1
+    sta g_enemy_roam_timer + 0
++   jmp @bomb_next_enemy
 
 @boss_bomb_lethal:
 @bomb_kill_enemy:

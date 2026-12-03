@@ -121,7 +121,9 @@ state_title_enter:
     sta VIC_SPR_ENABLE
     sta g_multiplexer_active
     sta g_missile_active
+    sta g_bomb_bg_flash_timer
     sta VIC_BORDER_COLOR
+    sta VIC_BG_COLOR0
 
     ; Hide HUD from Row 0
     jsr hud_clear
@@ -218,21 +220,26 @@ state_playing_enter:
     rts
 
 state_playing_update:
-    ; 1. Update Game Entities & World Motion
+    ; 1. Update Starfield FIRST inside VBLANK (finishes by scanline ~25, well before
+    ;    irq_line_59 & Row 1 at scanline 58 -> 100% stutter-free scrolling!)
+    jsr starfield_update
+
+    ; 2. Update Game Entities & World Motion
     jsr player_update
     jsr weapons_update
-    jsr starfield_update
     jsr powerups_update
     jsr enemies_update
     jsr collisions_check
     jsr collisions_check_player
     jsr powerups_check_collision
-    jsr hud_update
 
-    ; 2. Render Graphics & Hardware Sprites
+    ; 3. Render Hardware Sprites before playfield scanline 59
     jsr player_render
     jsr weapons_render
     jsr enemies_render
+
+    ; 4. Update HUD Row 0 last (safe after sprites & starfield are latched)
+    jsr hud_update
 
     ; 3. Check for player death
     lda g_player_alive

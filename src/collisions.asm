@@ -13,6 +13,7 @@
 
 s_coll_diff_lo:     !byte 0
 s_coll_diff_hi:     !byte 0
+s_coll_temp:        !byte 0
 
 ; ==============================================================================
 ; Subroutine: collisions_init
@@ -42,10 +43,15 @@ collisions_check:
 
     ldx #0
 @check_enemy_loop:
-    ; 1. Check if enemy slot is active and not already exploding
+    ; 1. Check if enemy slot is active, not exploding, and not warp-intangible
     lda g_enemy_active, x
     beq @skip_enemy
     lda g_enemy_exploding, x
+    bne @skip_enemy
+    cpx #0
+    bne @enemy_is_valid
+    lda g_boss_warp_flags
+    and #$02
     bne @skip_enemy
     jmp @enemy_is_valid
 
@@ -54,24 +60,39 @@ collisions_check:
 
 @enemy_is_valid:
     ; 2. Vertical Range Check across all 5 shot types:
-    ; diff_y = (enemy_y + 21) - missile_y
-    ; Overlap if 0 < diff_y < shot_v_threshold[phase]
+    ; Normal enemy (24x21): diff_y = (enemy_y + 21) - missile_y < shot_v_threshold[phase]
+    ; Big Skull (48x42):    diff_y = (enemy_y + 41) - missile_y < shot_v_threshold[phase] + 20
     ldy g_player_phase
     dey                         ; 1..5 -> 0..4
-    lda g_enemy_y, x
+    lda shot_v_threshold_table, y
+    sta s_coll_temp
+    lda #21
+    cpx #0
+    bne @do_shot_v_check
+    lda g_boss_meta_type
+    beq @normal_shot_v
+    lda s_coll_temp
     clc
-    adc #21
+    adc #20
+    sta s_coll_temp
+    lda #41
+    bne @do_shot_v_check
+@normal_shot_v:
+    lda #21
+@do_shot_v_check:
+    clc
+    adc g_enemy_y, x
     sec
     sbc g_missile_y
-    bcc @skip_enemy             ; enemy_y + 21 < missile_y (enemy is above missile)
+    bcc @skip_enemy             ; enemy bottom < missile_y (enemy is above missile)
     beq @skip_enemy
-    cmp shot_v_threshold_table, y
+    cmp s_coll_temp
     bcs @skip_enemy             ; diff_y >= threshold (enemy is below missile)
 
-    ; 3. Horizontal Swept Check (PLAYER_SHOT_SPEED px/frame sweep + shot_w vs 24 px wide enemy):
+    ; 3. Horizontal Swept Check (PLAYER_SHOT_SPEED px/frame sweep + shot_w vs enemy width):
     ; T = missile_x + shot_sweep_table[phase]
     ; diff_x = T - enemy_x
-    ; Overlap if 0 < diff_x < shot_h_thresh_table[phase]
+    ; Overlap if 0 < diff_x < shot_h_thresh_table[phase] (+20 for 44px-tall Big Skull)
     lda g_missile_x + 0
     clc
     adc shot_sweep_table, y
@@ -88,9 +109,18 @@ collisions_check:
     sbc g_enemy_x_hi, x
     bne @skip_enemy             ; Out of horizontal range (diff < 0 or diff >= 256)
 
+    lda shot_h_thresh_table, y
+    cpx #0
+    bne @do_shot_h_check
+    ldy g_boss_meta_type
+    beq @do_shot_h_check
+    clc
+    adc #20                     ; Big Skull visual width is 44px (+20 over 24px)
+@do_shot_h_check:
+    sta s_coll_temp
     lda s_coll_diff_lo
     beq @skip_enemy
-    cmp shot_h_thresh_table, y
+    cmp s_coll_temp
     bcs @skip_enemy
 
     ; --------------------------------------------------------------------------
@@ -123,7 +153,20 @@ collisions_check:
     beq @enemy_destroyed
 
 @enemy_damaged:
-    ; Push enemy backwards by 10 pixels (+10 in X direction, toward top of TATE screen)
+    ; Meta-bosses (Slot 0) are massive and immune to shot knockback!
+    cpx #0
+    bne @apply_knockback
+    lda g_boss_meta_type
+    beq @apply_knockback
+
+    ; Dreadnought (3): reactive warp every 3 hits; All-Seeing Eye (4): reactive ram every 2 hits
+    cmp #3
+    bcc @skip_knockback
+    jsr boss_check_reactive_warp
+    jmp @skip_knockback
+
+@apply_knockback:
+    ; Push standard enemy backwards by 10 pixels (+10 in X direction, toward top of TATE screen)
     lda g_enemy_x_lo, x
     clc
     adc #10
@@ -131,6 +174,8 @@ collisions_check:
     lda g_enemy_x_hi, x
     adc #0
     sta g_enemy_x_hi, x
+
+@skip_knockback:
 
     ; Enemy damaged but alive (HP > 0): Trigger white flash for 3 frames
     lda #3
@@ -152,7 +197,13 @@ collisions_check:
     sta g_missile_x + 1
 
     lda g_enemy_y, x
-    sta g_missile_y
+    cpx #0
+    bne +
+    ldy g_boss_meta_type
+    beq +
+    clc
+    adc #10                     ; Center 21px hit spark on 42px-tall Big Skull jaw
++   sta g_missile_y
 
     ; Pick a random energy color for the hit spark
     jsr starfield_rand
@@ -182,6 +233,70 @@ collisions_check:
 ; Purpose: Instantly destroys enemy slot X, triggers explosion and awards score.
 ; ==============================================================================
 collisions_kill_enemy:
+    ; Check if destroying the 4-sprite Big Skull boss (Slot 0)
+    cpx #0
+    bne @kill_standard_enemy
+    lda g_boss_meta_type
+    beq @kill_standard_enemy
+
+    ; Meta-boss defeated: turn each of the 4 sprites (Slots 0..3) into explosions!
+    lda #0
+    sta g_boss_meta_type
+    sta g_boss_entering
+    sta g_boss_warp_flags
+
+    ; Compute right column X2 = X + 24 and bottom row Y2 = Y + 21
+    lda g_enemy_x_lo + 0
+    clc
+    adc #24
+    sta s_boss_x2_lo
+    lda g_enemy_x_hi + 0
+    adc #0
+    sta s_boss_x2_hi
+
+    lda g_enemy_y + 0
+    clc
+    adc #21
+    sta s_boss_y2
+
+    ; Slot 0 (TL): (X, Y) - already in g_enemy_x/y + 0
+    ; Slot 1 (TR): (X+24, Y)
+    lda s_boss_x2_lo
+    sta g_enemy_x_lo + 1
+    sta g_enemy_x_lo + 3
+    lda s_boss_x2_hi
+    sta g_enemy_x_hi + 1
+    sta g_enemy_x_hi + 3
+
+    ; Slot 2 (BL): (X, Y+21)
+    lda g_enemy_x_lo + 0
+    sta g_enemy_x_lo + 2
+    lda g_enemy_x_hi + 0
+    sta g_enemy_x_hi + 2
+
+    lda g_enemy_y + 0
+    sta g_enemy_y + 1
+    lda s_boss_y2
+    sta g_enemy_y + 2
+    sta g_enemy_y + 3
+
+    ; Arm all 4 slots (0..3) as 12-frame monochrome explosions
+    ldy #3
+-   lda #1
+    sta g_enemy_active, y
+    lda #12
+    sta g_enemy_exploding, y
+    lda #0
+    sta g_enemy_flash, y
+    lda #SPRITE_PTR_EXPLOSION_1
+    sta g_enemy_type, y
+    lda #COLOR_WHITE
+    sta g_enemy_color, y
+    dey
+    bpl -
+    jmp @play_kill_sfx
+
+@kill_standard_enemy:
     lda #12
     sta g_enemy_exploding, x
     lda #SPRITE_PTR_EXPLOSION_1
@@ -208,6 +323,7 @@ collisions_kill_enemy:
     sbc enemy_exp_adj_y, y
     sta g_enemy_y, x
 
+@play_kill_sfx:
     ; Trigger enemy explosion sound effect
     lda #SFX_EXPLOSION_ENEMY
     jsr sound_play_sfx
@@ -272,30 +388,76 @@ collisions_check_player:
     ldx #0
 @check_enemy_loop:
     lda g_enemy_active, x
-    beq @next_enemy_ship
+    beq @skip_player_enemy
     lda g_enemy_exploding, x
-    bne @next_enemy_ship
+    bne @skip_player_enemy
+    cpx #0
+    bne @player_enemy_valid
+    lda g_boss_warp_flags
+    and #$02
+    beq @player_enemy_valid
+@skip_player_enemy:
+    jmp @next_enemy_ship
+@player_enemy_valid:
 
     ; Vertical range check with tier-specific inset hitbox:
+    ; Big Skull (42px tall, 2px inset top/bottom): lead += 19, thresh += 17
     ldy g_player_phase
     dey
     cpy #5
     bcc +
     ldy #0
-+   lda g_enemy_y, x
++   lda player_enemy_v_thresh, y
+    sta s_coll_temp
+    lda player_enemy_v_lead, y
+    cpx #0
+    bne @do_player_v_check
+    ldy g_boss_meta_type
+    beq @restore_y_v_check
     clc
-    adc player_enemy_v_lead, y
+    adc #19
+    pha
+    lda s_coll_temp
+    clc
+    adc #17
+    sta s_coll_temp
+    pla
+@restore_y_v_check:
+    ldy g_player_phase
+    dey
+    cpy #5
+    bcc @do_player_v_check
+    ldy #0
+@do_player_v_check:
+    clc
+    adc g_enemy_y, x
     sec
     sbc g_player_y
     bcc @next_enemy_ship
     beq @next_enemy_ship
-    cmp player_enemy_v_thresh, y
+    cmp s_coll_temp
     bcs @next_enemy_ship
 
     ; Horizontal range check with tier-specific inset hitbox:
-    lda g_enemy_x_lo, x
+    ; Big Skull (44px visual height in TATE, 2px jaw inset): lead += 20, thresh += 18
+    lda player_enemy_h_thresh, y
+    sta s_coll_temp
+    lda player_enemy_h_lead, y
+    cpx #0
+    bne @do_player_h_check
+    ldy g_boss_meta_type
+    beq @do_player_h_check
     clc
-    adc player_enemy_h_lead, y
+    adc #20
+    pha
+    lda s_coll_temp
+    clc
+    adc #18
+    sta s_coll_temp
+    pla
+@do_player_h_check:
+    clc
+    adc g_enemy_x_lo, x
     sta s_coll_diff_lo
     lda g_enemy_x_hi, x
     adc #0
@@ -311,14 +473,16 @@ collisions_check_player:
 
     lda s_coll_diff_lo
     beq @next_enemy_ship
-    cmp player_enemy_h_thresh, y
+    cmp s_coll_temp
     bcs @next_enemy_ship
     jmp @player_hit_by_ship
 
 @next_enemy_ship:
     inx
     cpx #MAX_ENEMIES
-    bne @check_enemy_loop
+    beq +
+    jmp @check_enemy_loop
++
 
     ; --------------------------------------------------------------------------
     ; 2. Check Player vs Active Enemy Bullets (MAX_ENEMY_BULLETS = 4)
@@ -412,6 +576,35 @@ collisions_check_player:
     lda g_enemy_y, x
     sta g_player_spark_y
 
+    ; Colliding with an active boss (Slot 0 during g_boss_duel_active) deals only 1 HP
+    cpx #0
+    bne @kill_collided_enemy
+    lda g_boss_duel_active
+    beq @kill_collided_enemy
+
+    ; Center spark on player impact point
+    lda g_player_x + 0
+    sta g_player_spark_x_lo
+    lda g_player_x + 1
+    sta g_player_spark_x_hi
+    lda g_player_y
+    sta g_player_spark_y
+
+    dec g_enemy_hp + 0
+    beq @kill_collided_enemy
+
+    ; Boss survived collision: flash white and check Dreadnought/All-Seeing Eye reactive trigger
+    lda #3
+    sta g_enemy_flash + 0
+    lda #COLOR_WHITE
+    sta g_enemy_color + 0
+    lda g_boss_meta_type
+    cmp #3
+    bcc +
+    jsr boss_check_reactive_warp
++   jmp @player_take_hit
+
+@kill_collided_enemy:
     ; Instantly kill the enemy ship collided with, regardless of its HP
     jsr collisions_kill_enemy
 
@@ -501,6 +694,38 @@ collisions_check_player:
     ; Trigger dramatic player destruction sound effect
     lda #SFX_PLAYER_DEATH
     jsr sound_play_sfx
+    rts
+
+; ==============================================================================
+; Helper: boss_check_reactive_warp
+; Purpose: Tracks hits landed during Phase 0 and triggers immediate boss reaction:
+;          - Boss #3 (Dreadnought):    warps every 3 hits
+;          - Boss #4 (All-Seeing Eye): aligns & rams every 2 hits
+; Preserves: X register
+; ==============================================================================
+boss_check_reactive_warp:
+    lda g_boss_entering         ; Ignore reactive triggers while boss is still entering from top
+    bne @rw_done
+    lda g_enemy_phase + 0       ; Only trigger reactive move during Phase 0 (Hover / Roam)
+    bne @rw_done
+    inc g_boss_hit_streak
+    lda g_boss_meta_type
+    cmp #4
+    beq @rw_eye_thresh
+    ; Dreadnought: 3 hits
+    lda g_boss_hit_streak
+    cmp #3
+    bcc @rw_done
+    bcs @rw_trigger
+@rw_eye_thresh:
+    ; All-Seeing Eye: 2 hits
+    lda g_boss_hit_streak
+    cmp #2
+    bcc @rw_done
+@rw_trigger:
+    lda #1                      ; Forces Phase 0 tick to trigger warp / align-ram next frame!
+    sta g_enemy_roam_timer + 0
+@rw_done:
     rts
 
 ; ------------------------------------------------------------------------------
