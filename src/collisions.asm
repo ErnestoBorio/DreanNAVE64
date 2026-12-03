@@ -124,31 +124,8 @@ collisions_check:
     bcs @skip_enemy
 
     ; --------------------------------------------------------------------------
-    ; Direct Hit Confirmed!
+    ; Direct Hit Confirmed! (All player ship phases deal 1 HP damage)
     ; --------------------------------------------------------------------------
-    ; Check if this is the active boss (Slot 0 during g_boss_duel_active)
-    lda g_boss_duel_active
-    beq @check_phase_damage
-    cpx #0
-    beq @single_damage          ; Boss always takes 1 HP per shot (requires full 10 hits)
-
-@check_phase_damage:
-    ; Determine damage: Phases 1..3 deal 1 HP damage; larger 2 tiers (Phases 4 & 5) deal 2 HP damage
-    lda g_player_phase
-    cmp #4
-    bcc @single_damage
-
-    ; Tier 4 & 5 (2 HP damage for standard enemies)
-    lda g_enemy_hp, x
-    sec
-    sbc #2
-    bcs +
-    lda #0                      ; Saturate to 0 if underflow
-+   sta g_enemy_hp, x
-    beq @enemy_destroyed
-    jmp @enemy_damaged
-
-@single_damage:
     dec g_enemy_hp, x
     beq @enemy_destroyed
 
