@@ -420,6 +420,7 @@ body {
             if (typeof window.EJS_emulator.changeSettingOption === 'function') {
                 window.EJS_emulator.changeSettingOption('keyboardInput', 'enabled');
                 window.EJS_emulator.changeSettingOption('videoRotation', '1');
+                window.EJS_emulator.changeSettingOption('shader', 'crt-geom.glslp');
             }
             if (window.EJS_emulator.gameManager) {
                 window.EJS_emulator.gameManager.setKeyboardEnabled(true);
@@ -439,7 +440,7 @@ window.EJS_core = 'vice_x64sc';
 
 <!-- Core options for autorun (injected by packer) -->
 <script>
-    window.EJS_defaultOptions = {"vice_autostart": "warp", "vice_drive_true_emulation": "disabled", "vice_joyport": "2", "keyboardInput": "enabled", "videoRotation": "1"};
+    window.EJS_defaultOptions = {"vice_autostart": "warp", "vice_drive_true_emulation": "disabled", "vice_joyport": "2", "shader": "crt-geom.glslp", "keyboardInput": "enabled", "videoRotation": "1"};
 </script>
 
 <!-- EmulatorJS Engine (emulator.min.js) — embedded inline -->
