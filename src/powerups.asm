@@ -1176,6 +1176,10 @@ powerups_trigger_smart_bomb:
     beq @bomb_next_enemy
     lda g_enemy_exploding, x
     bne @bomb_next_enemy
+    ; Saturn (Archetype 9) has infinite HP and is immune to Smart Bomb
+    lda g_enemy_archetype, x
+    cmp #ARCHETYPE_SATURN
+    beq @bomb_next_enemy
 
     ; Check if this is the boss during a boss duel (Slot 0 + g_boss_duel_active)
     cpx #0

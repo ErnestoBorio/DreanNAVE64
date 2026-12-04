@@ -145,13 +145,13 @@ input_update:
     lda s_scan_portb
     and #$10            ; Bit 4: 'C' (0 = pressed) -> Clear all enemies
     bne +
-    lda #9
+    lda #11
     sta s_current_debug_key
 +   lda #5
     jsr check_col_shortcuts
 }
 
-    ; --- Column 4 ($EF = %11101111): TATE Keys 'J' (PB2), 'K' (PB5) ---
+    ; --- Column 4 ($EF = %11101111): TATE Keys 'J' (PB2), 'K' (PB5), Debug '9' (PB0) ---
     lda #$ef
     sta CIA1_DATA_A     ; Pull Column 4 low
     lda CIA1_DATA_B     ; Read Rows (Port B)
@@ -166,6 +166,19 @@ input_update:
     inc g_input_down
     inc s_col4_active   ; Flag Column 4 active
 +
+!ifdef DEBUG_BUILD {
+    lda s_scan_portb
+    lsr                 ; Bit 0: '9' (0 = pressed) -> Spawn Saturn (Archetype 9)
+    bcs +
+    lda #9
+    sta s_current_debug_key
++   lda s_scan_portb
+    and #$08            ; Bit 3: '0' (0 = pressed) -> Spawn Space Invader (Archetype 10)
+    bne +
+    lda #12
+    sta s_current_debug_key
++
+}
 
     ; --- Column 3 ($F7 = %11110111): Shared 'G', 'H', 'U', '7' (PB0), '8' (PB3) ---
     ; De-ghosting:
@@ -397,9 +410,6 @@ input_update:
     ; Step 5: Evaluate Edge-Triggered Spawn Shortcuts (Keys 1..8, C=Clear, B=Boss)
     ; --------------------------------------------------------------------------
 !ifdef DEBUG_BUILD {
-    ; Suppress debug shortcuts when Joystick Port 2 is active (prevents CIA1 PA/PB crosstalk)
-    lda s_joy2_active
-    bne @debug_eval_done
     lda s_current_debug_key
     beq @no_debug_key
     cmp s_prev_debug_key
@@ -411,15 +421,19 @@ input_update:
     cpx #STATE_PLAYING
     bne @debug_eval_done
 
-    cmp #9                      ; Key 'C': Clear all enemies (disabled during boss duel to prevent accidental wipe)
+    cmp #11                     ; Key 'C': Clear all enemies (disabled during boss duel & Joy2 crosstalk)
     bne +
+    lda s_joy2_active
+    bne @debug_eval_done
     lda g_boss_duel_active
     bne @debug_eval_done
     jsr enemies_clear_all
     jmp @debug_eval_done
 
-+   cmp #10                     ; Key 'B': Trigger Boss Duel (rotates Skull / Scorpion / Dreadnought)
++   cmp #10                     ; Key 'B': Trigger Boss Duel (suppress on Joy2 crosstalk)
     bne +
+    lda s_joy2_active
+    bne @debug_eval_done
     lda #0
     sta g_boss_duel_active
     sta g_boss_meta_type
@@ -434,7 +448,10 @@ input_update:
     jsr sound_play_sfx
     jmp @debug_eval_done
 
-+   ; Key 1..8 directly passes Archetype 1..8
++   cmp #12                     ; Key '0': Spawn Space Invader (Archetype 10)
+    bne +
+    lda #ARCHETYPE_INVADER
++   ; Key 1..9 directly passes Archetype 1..9 (9 = Saturn, 10 = Space Invader)
     jsr enemies_spawn_archetype
     jmp @debug_eval_done
 

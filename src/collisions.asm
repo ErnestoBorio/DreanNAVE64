@@ -126,10 +126,20 @@ collisions_check:
     ; --------------------------------------------------------------------------
     ; Direct Hit Confirmed! (All player ship phases deal 1 HP damage)
     ; --------------------------------------------------------------------------
+    ; Saturn (Archetype 9) has infinite HP: show hit spark only, no damage/knockback/flash!
+    lda g_enemy_archetype, x
+    cmp #ARCHETYPE_SATURN
+    beq @trigger_hit_spark
+
     dec g_enemy_hp, x
     beq @enemy_destroyed
 
 @enemy_damaged:
+    ; Space Invader (Archetype 10) is immune to shot knockback!
+    lda g_enemy_archetype, x
+    cmp #ARCHETYPE_INVADER
+    beq @skip_knockback
+
     ; Meta-bosses (Slot 0) are massive and immune to shot knockback!
     cpx #0
     bne @apply_knockback
@@ -154,12 +164,23 @@ collisions_check:
 
 @skip_knockback:
 
-    ; Enemy damaged but alive (HP > 0): Trigger white flash for 3 frames
+    ; Enemy damaged but alive (HP > 0):
+    ; Space Invader blinks RED (5 frames); other enemies flash WHITE (3 frames)
+    lda g_enemy_archetype, x
+    cmp #ARCHETYPE_INVADER
+    bne @normal_hit_flash
+    lda #5
+    sta g_enemy_flash, x
+    lda #COLOR_RED
+    sta g_enemy_color, x
+    bne @trigger_hit_spark
+@normal_hit_flash:
     lda #3
     sta g_enemy_flash, x
     lda #COLOR_WHITE
     sta g_enemy_color, x
 
+@trigger_hit_spark:
     ; Trigger hit spark on Sprite 1 (4 frames)
     lda #4
     sta g_missile_active
@@ -351,13 +372,14 @@ collisions_check_player:
     bne +
     rts
 +
-    ; Exit if player is currently invulnerable or in debug invincibility mode
+    ; If player is currently invulnerable/blinking or Shift+F3 invincible:
+    ; skip normal damage, but still let Saturn knock the player back (no HP loss)!
     lda g_player_invincible
     bne @skip_player_hits
     lda g_player_invuln_timer
     beq +
 @skip_player_hits:
-    rts
+    jmp saturn_check_invuln_knockback
 +
     ; --------------------------------------------------------------------------
     ; 1. Check Player vs Active Enemy Ships (MAX_ENEMIES = 12)
@@ -485,10 +507,29 @@ collisions_check_player:
     cmp player_bullet_v_thresh, y
     bcs @next_bullet
 
-    ; Horizontal range check (bullet width = 8 px) with tier-specific inset hitbox:
+    ; Horizontal range check (bullet width = 8 px; +10 px swept band for fast Space Invader shots):
+    lda player_bullet_h_lead, y
+    sta s_coll_temp
+    lda g_bullet_vel_x, x
+    bpl @b_no_sweep
+    cmp #$f8                    ; Signed vel_x < -8 (e.g. -10 Space Invader stream)?
+    bcs @b_no_sweep
+    lda s_coll_temp
+    clc
+    adc #10
+    sta s_coll_temp
+    lda player_bullet_h_thresh, y
+    clc
+    adc #10
+    pha
+    jmp @b_do_h_check
+@b_no_sweep:
+    lda player_bullet_h_thresh, y
+    pha
+@b_do_h_check:
     lda g_bullet_x_lo, x
     clc
-    adc player_bullet_h_lead, y
+    adc s_coll_temp
     sta s_coll_diff_lo
     lda g_bullet_x_hi, x
     adc #0
@@ -500,18 +541,24 @@ collisions_check_player:
     sta s_coll_diff_lo
     lda s_coll_diff_hi
     sbc g_player_x + 1
-    bne @next_bullet
+    bne @b_pop_next
 
+    pla
+    sta s_coll_temp
     lda s_coll_diff_lo
     beq @next_bullet
-    cmp player_bullet_h_thresh, y
+    cmp s_coll_temp
     bcc @player_hit_by_bullet
+    bcs @next_bullet
 
+@b_pop_next:
+    pla
 @next_bullet:
     inx
     cpx #MAX_ENEMY_BULLETS
-    bne @check_bullet_loop
-    rts
+    beq +
+    jmp @check_bullet_loop
++   rts
 
 @player_hit_by_bullet:
     ; Consume bullet on impact
@@ -552,6 +599,15 @@ collisions_check_player:
     sta g_player_spark_x_hi
     lda g_enemy_y, x
     sta g_player_spark_y
+
+    ; Saturn (Archetype 9) is indestructible: knocks player back 100px and damages player without dying
+    lda g_enemy_archetype, x
+    cmp #ARCHETYPE_SATURN
+    bne @check_boss_collision
+    jsr saturn_knockback_player
+    jmp @player_take_hit
+
+@check_boss_collision:
 
     ; Colliding with an active boss (Slot 0 during g_boss_duel_active) deals only 1 HP
     cpx #0
@@ -736,10 +792,10 @@ shot_h_thresh_table:
 ; Points added to 16-bit score (displayed with two bulk zeroes: * 100)
 ; ------------------------------------------------------------------------------
 enemy_score_table:
-    !byte 0, 1, 2, 3, 4, 5, 7, 10, 15  ; Displayed as: 100, 200, 300, 400, 500, 700, 1000, 1500
+    !byte 0, 1, 2, 3, 4, 5, 7, 10, 15, 0, 10 ; Archetypes 1..10 (Saturn=0, Space Invader=1000 pts)
 
 ; ------------------------------------------------------------------------------
-; Enemy Explosion Centering Adjustments (Archetypes 1..8, index 0 is dummy)
+; Enemy Explosion Centering Adjustments (Archetypes 1..10, index 0 is dummy)
 ; Subtracted from enemy (X, Y) on destruction so that the 24x21 explosion
 ; (centered at col 12, row 10) aligns with each enemy's visual center:
 ;   Archetype 1 (Scout):       20x11, center=(10, 5)  -> adj_x = 2, adj_y = 5
@@ -750,12 +806,14 @@ enemy_score_table:
 ;   Archetype 6 (Spider):      23x19, center=(11, 10) -> adj_x = 1, adj_y = 0
 ;   Archetype 7 (The Eye):     24x20, center=(12, 10) -> adj_x = 0, adj_y = 0
 ;   Archetype 8 (Death):       22x19, center=(11, 9)  -> adj_x = 1, adj_y = 1
+;   Archetype 9 (Saturn):      indestructible         -> adj_x = 0, adj_y = 0
+;   Archetype 10 (Invader):    16x22, center=(8, 11)  -> adj_x = 4, adj_y = 0
 ; ------------------------------------------------------------------------------
 enemy_exp_adj_x:
-    !byte 0, 2, 0, 0, 0, 0, 1, 0, 1
+    !byte 0, 2, 0, 0, 0, 0, 1, 0, 1, 0, 4
 
 enemy_exp_adj_y:
-    !byte 0, 5, 1, 0, 0, 0, 0, 0, 1
+    !byte 0, 5, 1, 0, 0, 0, 0, 0, 1, 0, 0
 
 ; ------------------------------------------------------------------------------
 ; Player Ship vs Enemy Ships Hitbox Geometry Tables (Phases 1..5)

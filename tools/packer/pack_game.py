@@ -57,7 +57,7 @@ SYSTEMS = {
     'segacd':    {'core': 'genesis_plus_gx',   'label': 'Sega CD / Mega CD',          'extensions': ['.cue', '.bin', '.chd'], 'bios': 'BIOS_CD_U.BIN'},
     # Tier 3 — Retro computers
     'c64':       {'core': 'vice_x64sc',        'label': 'Commodore 64',               'extensions': ['.d64', '.t64', '.prg', '.crt'],
-                  'core_options': {'vice_autostart': 'warp', 'vice_drive_true_emulation': 'disabled', 'vice_joyport': '2', 'shader': 'crt-geom.glslp', 'keyboardInput': 'enabled', 'videoRotation': '1'}},
+                  'core_options': {'vice_autostart': 'warp', 'vice_drive_true_emulation': 'disabled', 'vice_joyport': '2', 'vice_work_disk': '8_fs', 'vice_read_vicerc': 'enabled', 'shader': 'crt-geom.glslp', 'keyboardInput': 'enabled', 'videoRotation': '1'}},
     'zxspectrum':{'core': 'fuse',              'label': 'ZX Spectrum',                'extensions': ['.z80', '.tap', '.sna', '.tzx']},
     # --- NEW SYSTEMS (added Feb 2026) ---
     # Atari
@@ -719,6 +719,33 @@ window.EJS_core = '{{CORE_NAME}}';
     if (typeof window.EJS_onGameStart === 'function') {
         window.EJS_emulator.on('start', window.EJS_onGameStart);
     }
+    window.EJS_emulator.on('saveDatabaseLoaded', function(fs) {
+        try {
+            if (fs && typeof fs.mkdir === 'function') {
+                try { fs.mkdir('/data/saves/vice_work'); } catch(e) {}
+            }
+            if (fs && typeof fs.writeFile === 'function') {
+                // Force PRG RAM-injection autostart (mode 1) so VICE does not attach a
+                // temporary autostart D64 over Device 8, keeping /data/saves/vice_work
+                // mounted on Drive 8 for persistent browser IndexedDB saves.
+                fs.writeFile('/data/saves/vicerc', '[C64SC]\\nAutostartPrgMode=1\\n');
+            }
+        } catch(e) {}
+    });
+    function flushSavesToBrowser() {
+        try {
+            var gm = window.EJS_emulator && window.EJS_emulator.gameManager;
+            if (gm && gm.FS && !gm.FS.syncFSRequests) {
+                gm.FS.syncfs(false, function() {});
+            }
+        } catch(e) {}
+    }
+    window.addEventListener('pagehide', flushSavesToBrowser);
+    document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'hidden') {
+            flushSavesToBrowser();
+        }
+    });
 })();
 </script>
 

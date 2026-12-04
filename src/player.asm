@@ -40,6 +40,7 @@ player_init:
     sta g_player_invuln_timer
     sta g_player_invincible
     sta g_player_exploding
+    sta g_player_knockback
     lda #60
     sta g_player_x + 0
     lda #144
@@ -110,6 +111,11 @@ player_update:
     lda g_player_invuln_timer
     beq +
     dec g_player_invuln_timer
++
+    ; If Saturn knockback slide is active, rocket ship smoothly back to the bottom
+    lda g_player_knockback
+    beq +
+    jmp saturn_update_knockback
 +
     ; Movement speed: PLAYER_SPEED pixels per frame (smooth 50 Hz arcade motion)
 

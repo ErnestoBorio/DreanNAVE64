@@ -134,7 +134,11 @@ fi
 # 3. Package standalone browser HTML edition using portable-retro-games
 echo ""
 echo "==> Packaging standalone web edition (docs/index.html)..."
-if [[ -f "bin/dnave64_pal.prg" ]]; then
+if [[ "$DO_PAL" -eq 1 && -f "bin/dnave64_pal.prg" ]]; then
+    python3 tools/pack_html.py "bin/dnave64_pal.prg"
+elif [[ "$DO_NTSC" -eq 1 && -f "bin/dnave64_ntsc.prg" ]]; then
+    python3 tools/pack_html.py "bin/dnave64_ntsc.prg"
+elif [[ -f "bin/dnave64_pal.prg" ]]; then
     python3 tools/pack_html.py "bin/dnave64_pal.prg"
 elif [[ -f "bin/dnave64_ntsc.prg" ]]; then
     python3 tools/pack_html.py "bin/dnave64_ntsc.prg"

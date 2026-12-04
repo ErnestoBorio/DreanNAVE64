@@ -1,7 +1,7 @@
 ; ==============================================================================
-; SPRITES_DATA.ASM - Complete 39 Hardware Sprite Definitions
+; SPRITES_DATA.ASM - Complete 41 Hardware Sprite Definitions
 ; ==============================================================================
-; Total: 39 Sprites x 64 bytes = 2,496 bytes ($09C0: $3000 - $39BF)
+; Total: 41 Sprites x 64 bytes = 2,624 bytes ($0A40: $3000 - $3A3F)
 ; Each sprite consists of 63 data bytes (21 rows x 3 bytes) + 1 padding byte.
 ; Sprites 1..17 are imported from the master sprite sheet.
 ; Sprites 18..20 provide the new Bonus items (B, E, P).
@@ -10,6 +10,8 @@
 ; Sprites 28..31 provide the 4-sprite (2x2) multicolor Big Scorpion boss.
 ; Sprites 32..35 provide the 4-sprite (2x2) multicolor Dreadnought boss.
 ; Sprites 36..39 provide the 4-sprite (2x2) multicolor All-Seeing Eye boss.
+; Sprite  40     provides the Saturn gravitational hazard (Multicolor).
+; Sprite  41     provides the Space Invader enemy (Monochrome Hi-Res, X-Expanded).
 ; ==============================================================================
 
 ; ------------------------------------------------------------------------------
@@ -54,6 +56,8 @@ SPRITE_PTR_ALL_SEEING_EYE_TL = 227 ; Sprite 36: All-Seeing Eye Boss Top-Left (X+
 SPRITE_PTR_ALL_SEEING_EYE_TR = 228 ; Sprite 37: All-Seeing Eye Boss Top-Right (X+24, Y+0) (Multicolor)
 SPRITE_PTR_ALL_SEEING_EYE_BL = 229 ; Sprite 38: All-Seeing Eye Boss Bottom-Left (X+0, Y+21) (Multicolor)
 SPRITE_PTR_ALL_SEEING_EYE_BR = 230 ; Sprite 39: All-Seeing Eye Boss Bottom-Right (X+24, Y+21) (Multicolor)
+SPRITE_PTR_SATURN            = 231 ; Sprite 40: Saturn Gravitational Hazard (Multicolor)
+SPRITE_PTR_SPACE_INVADER     = 232 ; Sprite 41: Space Invader Enemy (Monochrome Hi-Res, X-Expanded)
 
 ; Default alias for primary player ship
 SPRITE_PTR_PLAYER_SHIP     = 192
@@ -1112,86 +1116,56 @@ g_sprite_all_seeing_eye_br:
     !byte $00                  ; 64th padding byte
 
 ; ------------------------------------------------------------------------------
-; Table of pointers to all 39 sprite blocks (low/high bytes)
+; Sprite 40: Saturn Gravitational Hazard (Multicolor)
+; %01 = White (MC0), %10 = Individual cycling energy color (Ring), %11 = Medium Gray (MC1)
 ; ------------------------------------------------------------------------------
-g_all_sprites_lo:
-    !byte <g_sprite_player_ship_1
-    !byte <g_sprite_player_ship_2
-    !byte <g_sprite_player_ship_3
-    !byte <g_sprite_enemy_1
-    !byte <g_sprite_enemy_2
-    !byte <g_sprite_enemy_3
-    !byte <g_sprite_enemy_4
-    !byte <g_sprite_enemy_5
-    !byte <g_sprite_enemy_6
-    !byte <g_sprite_enemy_7
-    !byte <g_sprite_enemy_8
-    !byte <g_sprite_player_shot_1
-    !byte <g_sprite_player_shot_2
-    !byte <g_sprite_player_shot_3
-    !byte <g_sprite_enemy_shot_1
-    !byte <g_sprite_enemy_shot_2
-    !byte <g_sprite_hit_spark
-    !byte <g_sprite_bonus_b
-    !byte <g_sprite_bonus_e
-    !byte <g_sprite_bonus_p
-    !byte <g_sprite_explosion_1
-    !byte <g_sprite_explosion_2
-    !byte <g_sprite_explosion_3
-    !byte <g_sprite_big_skull_tl
-    !byte <g_sprite_big_skull_tr
-    !byte <g_sprite_big_skull_bl
-    !byte <g_sprite_big_skull_br
-    !byte <g_sprite_big_scorpion_tl
-    !byte <g_sprite_big_scorpion_tr
-    !byte <g_sprite_big_scorpion_bl
-    !byte <g_sprite_big_scorpion_br
-    !byte <g_sprite_dreadnought_tl
-    !byte <g_sprite_dreadnought_tr
-    !byte <g_sprite_dreadnought_bl
-    !byte <g_sprite_dreadnought_br
-    !byte <g_sprite_all_seeing_eye_tl
-    !byte <g_sprite_all_seeing_eye_tr
-    !byte <g_sprite_all_seeing_eye_bl
-    !byte <g_sprite_all_seeing_eye_br
+g_sprite_saturn:
+    !byte $20, $00, $00
+    !byte $a8, $00, $00
+    !byte $a2, $00, $00
+    !byte $a0, $80, $00
+    !byte $20, $9f, $00
+    !byte $23, $77, $c0
+    !byte $09, $dd, $c0
+    !byte $0b, $77, $70
+    !byte $02, $55, $70
+    !byte $0e, $75, $50
+    !byte $0d, $9d, $50
+    !byte $0f, $95, $d0
+    !byte $0d, $65, $50
+    !byte $0f, $59, $50
+    !byte $01, $d6, $78
+    !byte $03, $56, $c8
+    !byte $00, $d5, $82
+    !byte $00, $3f, $a2
+    !byte $00, $00, $2a
+    !byte $00, $00, $08
+    !byte $00, $00, $00
+    !byte $00                  ; 64th padding byte
 
-g_all_sprites_hi:
-    !byte >g_sprite_player_ship_1
-    !byte >g_sprite_player_ship_2
-    !byte >g_sprite_player_ship_3
-    !byte >g_sprite_enemy_1
-    !byte >g_sprite_enemy_2
-    !byte >g_sprite_enemy_3
-    !byte >g_sprite_enemy_4
-    !byte >g_sprite_enemy_5
-    !byte >g_sprite_enemy_6
-    !byte >g_sprite_enemy_7
-    !byte >g_sprite_enemy_8
-    !byte >g_sprite_player_shot_1
-    !byte >g_sprite_player_shot_2
-    !byte >g_sprite_player_shot_3
-    !byte >g_sprite_enemy_shot_1
-    !byte >g_sprite_enemy_shot_2
-    !byte >g_sprite_hit_spark
-    !byte >g_sprite_bonus_b
-    !byte >g_sprite_bonus_e
-    !byte >g_sprite_bonus_p
-    !byte >g_sprite_explosion_1
-    !byte >g_sprite_explosion_2
-    !byte >g_sprite_explosion_3
-    !byte >g_sprite_big_skull_tl
-    !byte >g_sprite_big_skull_tr
-    !byte >g_sprite_big_skull_bl
-    !byte >g_sprite_big_skull_br
-    !byte >g_sprite_big_scorpion_tl
-    !byte >g_sprite_big_scorpion_tr
-    !byte >g_sprite_big_scorpion_bl
-    !byte >g_sprite_big_scorpion_br
-    !byte >g_sprite_dreadnought_tl
-    !byte >g_sprite_dreadnought_tr
-    !byte >g_sprite_dreadnought_bl
-    !byte >g_sprite_dreadnought_br
-    !byte >g_sprite_all_seeing_eye_tl
-    !byte >g_sprite_all_seeing_eye_tr
-    !byte >g_sprite_all_seeing_eye_bl
-    !byte >g_sprite_all_seeing_eye_br
+; ------------------------------------------------------------------------------
+; Sprite 41: Space Invader Enemy (Monochrome Hi-Res, X-Expanded = TATE Vertical Scale)
+; ------------------------------------------------------------------------------
+g_sprite_space_invader:
+    !byte $70, $00, $00
+    !byte $18, $00, $00
+    !byte $7d, $00, $00
+    !byte $b6, $00, $00
+    !byte $bc, $00, $00
+    !byte $3c, $00, $00
+    !byte $bc, $00, $00
+    !byte $b6, $00, $00
+    !byte $7d, $00, $00
+    !byte $18, $00, $00
+    !byte $70, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00                  ; 64th padding byte

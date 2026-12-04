@@ -416,23 +416,22 @@ sid_music_data:
 }
 
 ; ------------------------------------------------------------------------------
-; VIC-II Hardware Sprite Data (39 blocks x 64 bytes = 2,496 bytes: $3000 - $39BF)
+; VIC-II Hardware Sprite Data (41 blocks x 64 bytes = 2,624 bytes: $3000 - $3A3F)
 ; ------------------------------------------------------------------------------
 * = $3000
 !src "src/sprites_data.asm"
 
-; Assert that all sprite data fits safely within $3A10
-!if * > $3a10 {
-    !error "Fatal: Sprite data exceeded $3A10! Sprite collision."
+; Assert that all sprite data fits safely within $3A40
+!if * > $3a40 {
+    !error "Fatal: Sprite data exceeded $3A40! Sprite collision."
 }
 
 ; ------------------------------------------------------------------------------
-; Main Gameplay Code + Title Bitmap Section ($3A10 - $7FFF)
+; Main Gameplay Code + Title Bitmap Section ($3A40 - $7FFF)
 ; ------------------------------------------------------------------------------
-* = $3a10
+* = $3a40
 !src "src/weapons.asm"
 !src "src/enemies.asm"
-!src "src/gamestate.asm"
 
 title_bitmap_data:
     !bin "assets/title_bitmap.bin"
@@ -446,6 +445,7 @@ title_bitmap_data:
 ; Powerups, Game Flow, Title, SID Sound & High Score Subsystems ($8400 - $9FFF)
 ; ------------------------------------------------------------------------------
 * = $8400
+!src "src/gamestate.asm"
 !src "src/powerups.asm"
 !src "src/title.asm"
 !src "src/sfx.asm"
@@ -454,6 +454,16 @@ title_bitmap_data:
 ; Assert that sound driver and hiscore fit safely below Title Bitmap Display RAM ($A000)
 !if * > $a000 {
     !error "Fatal: Sound driver and hiscore exceeded $A000!"
+}
+
+; ------------------------------------------------------------------------------
+; Extended Gameplay Subsystems ($C000 - $CFFF Pure C64 Work RAM)
+; ------------------------------------------------------------------------------
+* = $c000
+!src "src/special_enemies.asm"
+
+!if * > $d000 {
+    !error "Fatal: Extended code exceeded $D000! I/O RAM collision."
 }
 
 

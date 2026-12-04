@@ -29,7 +29,8 @@ v_spr_x_hi:         !fill MAX_VIRTUAL_SPRITES, 0
 v_spr_y:            !fill MAX_VIRTUAL_SPRITES, 0
 v_spr_ptr:          !fill MAX_VIRTUAL_SPRITES, 0
 v_spr_color:        !fill MAX_VIRTUAL_SPRITES, 0
-v_spr_mc:           !fill MAX_VIRTUAL_SPRITES, 0 ; 1 = Multicolor (enemies), 0 = Hi-res (bullets)
+v_spr_mc:           !fill MAX_VIRTUAL_SPRITES, 0 ; 1 = Multicolor (enemies), 0 = Hi-res (bullets/invader)
+v_spr_exp_x:        !fill MAX_VIRTUAL_SPRITES, 0 ; 1 = VIC-II X-expanded (TATE vertical 2x scale)
 
 ; ------------------------------------------------------------------------------
 ; Dynamic Multiplexer State & Hardware Lookup Tables
@@ -158,6 +159,7 @@ s_batch_size:       !byte 0
 s_msb_mask:         !byte 0
 s_enable_mask:      !byte 0
 s_mc_mask:          !byte 0
+s_exp_x_mask:       !byte 0
 s_reload_temp:      !byte 0
 s_tier_offset_temp: !byte 0
 s_scorp_step_temp:  !byte 0
@@ -189,8 +191,11 @@ s_prox_dx_hi:       !byte 0
 s_prox_temp:        !byte 0
 
 ; ------------------------------------------------------------------------------
-; Enemy Archetype Data Tables (8 Archetypes: Index 1 to 8, Index 0 is dummy)
+; Enemy Archetype Data Tables (10 Archetypes: Index 1 to 10, Index 0 is dummy)
 ; ------------------------------------------------------------------------------
+ARCHETYPE_SATURN        = 9     ; Indestructible gravitational hazard (wanders, never shoots)
+ARCHETYPE_INVADER       = 10    ; Space Invader (Hi-res X/Y-expanded, 15 HP, bullet stream)
+INVADER_SHOT_VEL_X      = $f6   ; -10 px/frame (fast, readable downward laser stream)
 PATTERN_MODE_SINE_MIX   = 0     ; Sometimes straight, sometimes sine
 PATTERN_MODE_HUNT_MIX   = 1     ; Sometimes sine, sometimes tracking
 PATTERN_MODE_HUNT_ONLY  = 2     ; Dynamic unpredictable vertical tracking
@@ -205,29 +210,31 @@ enemy_table_sprite:
     !byte SPRITE_PTR_ENEMY_6    ; Archetype 6: Sprite 9: Enemy 6 (Spider)
     !byte SPRITE_PTR_ENEMY_7    ; Archetype 7: Sprite 10: Enemy 7 (The Eye)
     !byte SPRITE_PTR_ENEMY_8    ; Archetype 8: Sprite 11: Enemy 8 (Death)
+    !byte SPRITE_PTR_SATURN     ; Archetype 9: Sprite 40: Saturn (Gravitational Hazard)
+    !byte SPRITE_PTR_SPACE_INVADER ; Archetype 10: Sprite 41: Space Invader (Hi-Res X-Exp)
 
 enemy_table_hp:
-    !byte 0, 1, 1, 1, 2, 2, 3, 3, 3
+    !byte 0, 1, 1, 1, 2, 2, 3, 3, 3, 255, 15
 
 
 !ifdef NTSC_BUILD {
 enemy_table_speed:
-    !byte 0, 1, 1, 2, 2, 2, 2, 2, 1
+    !byte 0, 1, 1, 2, 2, 2, 2, 2, 1, 1, 3
 
 enemy_table_reload:
-    !byte 0, 102, 90, 78, 66, 60, 54, 50, 45
+    !byte 0, 102, 90, 78, 66, 60, 54, 50, 45, 255, 255
 
 enemy_table_shot_speed:
-    !byte 0, 2, 2, 2, 3, 3, 3, 3, 3
+    !byte 0, 2, 2, 2, 3, 3, 3, 3, 3, 0, 0
 } else {
 enemy_table_speed:
-    !byte 0, 1, 2, 2, 2, 2, 2, 2, 1
+    !byte 0, 1, 2, 2, 2, 2, 2, 2, 1, 1, 3
 
 enemy_table_reload:
-    !byte 0, 85, 75, 65, 55, 50, 45, 42, 38
+    !byte 0, 85, 75, 65, 55, 50, 45, 42, 38, 255, 255
 
 enemy_table_shot_speed:
-    !byte 0, 3, 3, 3, 3, 3, 4, 4, 4
+    !byte 0, 3, 3, 3, 3, 3, 4, 4, 4, 0, 0
 }
 
 enemy_table_shot_type:
@@ -240,6 +247,8 @@ enemy_table_shot_type:
     !byte SPRITE_PTR_ENEMY_SHOT_1   ; Enemy 6
     !byte SPRITE_PTR_ENEMY_SHOT_2   ; Enemy 7 (The Eye - Spread)
     !byte SPRITE_PTR_ENEMY_SHOT_2   ; Enemy 8 (Death - Spread)
+    !byte SPRITE_PTR_ENEMY_SHOT_1   ; Enemy 9 (Saturn - never shoots)
+    !byte SPRITE_PTR_ENEMY_SHOT_1   ; Enemy 10 (Space Invader - single bullet stream)
 
 ; Unlock thresholds in total elapsed seconds (16-bit)
 ; Spaced out late-game progression: Spider @ 200s (3:20), Eye @ 280s (4:40), Death @ 360s (6:00)
@@ -260,23 +269,23 @@ tier_spawn_table:
     ; Tier 1 (20..44s): 69% E1 (11), 31% E2 (5)
     !byte 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2
 
-    ; Tier 2 (45..74s): 50% E1 (8), 31% E2 (5), 19% E3 (3)
-    !byte 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3
+    ; Tier 2 (45..74s): E1 (6), E2 (5), E3 (3), Saturn (1), Space Invader (1)
+    !byte 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 9, 10
 
-    ; Tier 3 (75..114s): E1..E4 equal distribution (4 each = 25% each)
-    !byte 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4
+    ; Tier 3 (75..114s): E1 (3), E2 (3), E3 (4), E4 (4), Saturn (1), Space Invader (1)
+    !byte 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 9, 10
 
-    ; Tier 4 (115..199s): E1: 3, E2: 3, E3: 3, E4: 3, E5: 4
-    !byte 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5
+    ; Tier 4 (115..199s): E1: 3, E2: 3, E3: 3, E4: 2, E5: 3, Saturn: 1, Space Invader: 1
+    !byte 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 9, 10
 
-    ; Tier 5 (200..279s): E1: 2, E2: 3, E3: 3, E4: 3, E5: 4, E6: 1 (6.25% Spider)
-    !byte 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 6
+    ; Tier 5 (200..279s): E1: 2, E2: 3, E3: 3, E4: 2, E5: 3, E6: 1, Saturn: 1, Space Invader: 1
+    !byte 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 6, 9, 10
 
-    ; Tier 6 (280..359s): E1: 2, E2: 2, E3: 3, E4: 3, E5: 4, E6: 1, E7: 1 (6.25% Spider, 6.25% Eye)
-    !byte 1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 6, 7
+    ; Tier 6 (280..359s): E1: 2, E2: 2, E3: 3, E4: 2, E5: 3, E6: 1, E7: 1, Saturn: 1, Space Invader: 1
+    !byte 1, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 6, 7, 9, 10
 
-    ; Tier 7 (360s+ / 6:00+): E1: 1, E2: 2, E3: 3, E4: 3, E5: 4, E6: 1, E7: 1, E8: 1 (6.25% each elite)
-    !byte 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 6, 7, 8
+    ; Tier 7 (360s+ / 6:00+): E1: 1, E2: 2, E3: 2, E4: 3, E5: 3, E6: 1, E7: 1, E8: 1, Saturn: 1, Space Invader: 1
+    !byte 1, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 7, 8, 9, 10
 
 
 ; ------------------------------------------------------------------------------
@@ -793,6 +802,12 @@ enemy_setup_archetype_slot:
 +   cpx #8
     bne +
     jmp @setup_death
++   cpx #ARCHETYPE_SATURN
+    bne +
+    jmp @setup_saturn
++   cpx #ARCHETYPE_INVADER
+    bne +
+    jmp invader_setup
 +   rts
 
 @setup_scout:
@@ -937,6 +952,60 @@ enemy_setup_archetype_slot:
     clc
     adc #30
     sta g_enemy_roam_timer, y
+    rts
+
+@setup_saturn:
+    ; Always enter smoothly from off-screen top (X = 344) in a straight or slightly-tilted line
+    lda #0
+    sta g_enemy_entry_dir, y
+    sta g_enemy_curve_timer, y
+    sta g_enemy_phase, y        ; Fractional tilt tick counter
+    lda #88
+    sta g_enemy_x_lo, y
+    lda #1
+    sta g_enemy_x_hi, y         ; X = 344 (off-screen top)
+
+    ; Random horizontal position Y in [66..193]
+    jsr starfield_rand
+    and #$7f
+    clc
+    adc #66
+    sta g_enemy_y, y
+    sta g_enemy_base_y, y
+
+    ; Choose trajectory tilt in g_enemy_dir_x:
+    ;   0 = straight vertical (50%: rolls 0..3)
+    ;   1 = slight left (-1 Y / 3 frames), 2 = slight right (+1 Y / 3 frames)
+    ;   3 = mild left (-1 Y / 2 frames),   4 = mild right (+1 Y / 2 frames)
+    jsr starfield_rand
+    and #$07
+    cmp #4
+    bcc @saturn_straight
+    sec
+    sbc #3                      ; 4..7 -> 1..4
+    sta s_spawn_y_temp
+    lda g_enemy_y, y
+    cmp #100
+    bcs @saturn_chk_right
+    lda s_spawn_y_temp
+    and #$01
+    beq @saturn_set_tilt
+    inc s_spawn_y_temp
+    bne @saturn_set_tilt
+@saturn_chk_right:
+    cmp #172
+    bcc @saturn_set_tilt
+    lda s_spawn_y_temp
+    and #$01
+    bne @saturn_set_tilt
+    dec s_spawn_y_temp
+@saturn_set_tilt:
+    lda s_spawn_y_temp
+    sta g_enemy_dir_x, y
+    rts
+@saturn_straight:
+    lda #0
+    sta g_enemy_dir_x, y
     rts
 
 ; ==============================================================================
@@ -1609,13 +1678,20 @@ enemies_update:
     jmp @next_enemy_upd
 
 @enemy_active:
-    ; Flash timer
+    ; Flash timer: Space Invader blinks RED when shot; other enemies flash WHITE
     lda g_enemy_flash, x
     beq +
     dec g_enemy_flash, x
+    lda g_enemy_archetype, x
+    cmp #ARCHETYPE_INVADER
+    bne @flash_white_col
+    lda #COLOR_RED
+    bne @flash_store_col
+@flash_white_col:
     lda #COLOR_WHITE
+@flash_store_col:
     sta g_enemy_color, x
-    bne @skip_color
+    jmp @skip_color
 
 +   ; Meta-boss (Slot 0) uses Light Red ($0A), or electric Cyan/White shimmer while warping
     cpx #0
@@ -1662,12 +1738,29 @@ enemies_update:
     bne @store_color
 
 @check_spider_color:
-    ; Spider (Archetype 6) always has main color = Light Gray ($0F)
-    ; All other enemies (including Archetype 7 The Eye and Archetype 8 Death) cycle energy colors
+    ; Spider (Archetype 6) = Light Gray; Space Invader (Archetype 10) = Light Green
+    ; (or blinking Red & White during its 0.5s telegraph pause, phase == 1)
     ldy g_enemy_archetype, x
     cpy #6
-    bne @cycle_color
+    bne @check_invader_color
     lda #COLOR_LIGHT_GRAY
+    bne @store_color
+
+@check_invader_color:
+    cpy #ARCHETYPE_INVADER
+    bne @cycle_color
+    lda g_enemy_phase, x
+    cmp #1
+    bne @invader_green_col
+    lda g_game_time_frames
+    and #$02
+    beq +
+    lda #COLOR_RED
+    bne @store_color
++   lda #COLOR_WHITE
+    bne @store_color
+@invader_green_col:
+    lda #COLOR_LIGHT_GREEN
     bne @store_color
 
 @cycle_color:
@@ -1775,6 +1868,12 @@ enemies_update:
 +   cmp #8
     bne +
     jmp @move_death             ; Archetype 8: Death
++   cmp #ARCHETYPE_SATURN
+    bne +
+    jmp @move_saturn            ; Archetype 9: Saturn (Straight/Tilted Drift + Gravity Well)
++   cmp #ARCHETYPE_INVADER
+    bne +
+    jmp @move_invader           ; Archetype 10: Space Invader (March, 0.5s Stop, Bullet Stream)
 +   jmp @next_enemy_upd
 
 @move_side_entry:
@@ -3651,6 +3750,81 @@ enemies_update:
 @ase_rise_shoot:
     jmp @check_shooting
 
+; ------------------------------------------------------------------------------
+; Archetype 9: Saturn (Gravitational Anomaly Hazard)
+; Wanders in a straight vertical or slightly tilted trajectory, never shoots,
+; cycles energy colors, and pulls player, enemies, and bonuses toward itself.
+; ------------------------------------------------------------------------------
+@move_saturn:
+    ; 1. Steady top-to-bottom drift (-1 X per frame)
+    lda g_enemy_x_lo, x
+    sec
+    sbc #1
+    sta g_enemy_x_lo, x
+    bcs +
+    dec g_enemy_x_hi, x
++   ; Despawn cleanly once Saturn exits bottom edge (X < 4)
+    lda g_enemy_x_hi, x
+    bne @saturn_tilt
+    lda g_enemy_x_lo, x
+    cmp #4
+    bcs @saturn_tilt
+    lda #0
+    sta g_enemy_active, x
+    jmp @next_enemy_upd
+
+@saturn_tilt:
+    ; 2. Optional slight horizontal tilt (g_enemy_dir_x: 0=vertical, 1/2=1px/3f, 3/4=1px/2f)
+    lda g_enemy_dir_x, x
+    beq @saturn_do_gravity
+    inc g_enemy_phase, x
+    cmp #3
+    bcs @saturn_tilt_fast
+    ; Slow tilt (1=left, 2=right): step every 3 frames
+    lda g_enemy_phase, x
+    cmp #3
+    bcc @saturn_do_gravity
+    lda #0
+    sta g_enemy_phase, x
+    lda g_enemy_dir_x, x
+    cmp #1
+    beq @saturn_step_left
+    bne @saturn_step_right
+@saturn_tilt_fast:
+    ; Mild tilt (3=left, 4=right): step every 2 frames
+    lda g_enemy_phase, x
+    and #$01
+    bne @saturn_do_gravity
+    lda g_enemy_dir_x, x
+    cmp #3
+    beq @saturn_step_left
+@saturn_step_right:
+    inc g_enemy_y, x
+    lda g_enemy_y, x
+    cmp #250
+    bcc @saturn_do_gravity
+    lda #0
+    sta g_enemy_active, x
+    jmp @next_enemy_upd
+@saturn_step_left:
+    dec g_enemy_y, x
+    lda g_enemy_y, x
+    cmp #28
+    bcs @saturn_do_gravity
+    lda #0
+    sta g_enemy_active, x
+    jmp @next_enemy_upd
+
+@saturn_do_gravity:
+    ; 3. Pull player ship, other regular enemies, and active bonuses toward Saturn!
+    jsr saturn_apply_gravity
+    ; Saturn NEVER shoots — skip @check_shooting
+    jmp @next_enemy_upd
+
+@move_invader:
+    jsr invader_update
+    jmp @next_enemy_upd
+
 @check_shooting:
     ; Anti-Corner-Camping detection:
     ; If player is camping in either top corner, accelerate enemy reload
@@ -4237,11 +4411,23 @@ multiplexer_export:
     sta v_spr_ptr, x
     lda g_enemy_color, x
     sta v_spr_color, x
-    lda #1                      ; 1 = Multicolor (normal enemy ships)
+    lda #0
+    sta v_spr_exp_x, x
     ldy g_enemy_exploding, x
-    beq +
-    lda #0                      ; 0 = Hi-res Monochrome (explosion)
-+   sta v_spr_mc, x
+    bne @exp_enemy_hires        ; Explosion -> Hi-res monochrome, unscaled
+    lda g_enemy_archetype, x
+    cmp #ARCHETYPE_INVADER
+    bne @exp_enemy_mc
+    ; Space Invader: Hi-res monochrome + VIC-II X-expanded (TATE vertical 2x scale)
+    lda #1
+    sta v_spr_exp_x, x
+@exp_enemy_hires:
+    lda #0
+    beq @exp_enemy_store_mc
+@exp_enemy_mc:
+    lda #1
+@exp_enemy_store_mc:
+    sta v_spr_mc, x
 
 @next_enemy_exp:
     inx
@@ -4286,7 +4472,12 @@ multiplexer_export:
     adc #21
     sta s_boss_y2
 
-    ; Enable & set multicolor for all 4 boss quadrants (v_spr 0..3)
+    ; Enable & set multicolor (unexpanded) for all 4 boss quadrants (v_spr 0..3)
+    lda #0
+    sta v_spr_exp_x + 0
+    sta v_spr_exp_x + 1
+    sta v_spr_exp_x + 2
+    sta v_spr_exp_x + 3
     lda #1
     sta v_spr_active + 0
     sta v_spr_active + 1
@@ -4687,12 +4878,17 @@ multiplexer_prime:
     lda VIC_SPR_MULTICOLOR
     and #$03
     sta s_mc_mask
+    lda VIC_SPR_EXP_X
+    and #$03
+    sta s_exp_x_mask
 
     ; Load first batch into physical slots 0..batch_size-1
     ldx #0
 @load_batch_loop:
     cpx s_batch_size
-    beq @disable_remaining
+    bne +
+    jmp @disable_remaining
++
 
     lda g_sort_order, x
     tay
@@ -4751,6 +4947,14 @@ multiplexer_prime:
     ora s_mc_mask
     sta s_mc_mask
 +
+    ; Update X-Expansion mask (TATE vertical scale)
+    ldy s_prime_virt_temp
+    lda v_spr_exp_x, y
+    beq +
+    lda s_phys_mask, x
+    ora s_exp_x_mask
+    sta s_exp_x_mask
++
     inx
     jmp @load_batch_loop
 
@@ -4769,6 +4973,15 @@ multiplexer_prime:
     sta VIC_SPR_MSB
     lda s_mc_mask
     sta VIC_SPR_MULTICOLOR
+    lda s_exp_x_mask
+    sta VIC_SPR_EXP_X
+    ; Mirror multiplexed sprite expansion (bits 2..7) onto VIC_SPR_EXP_Y (preserving Sprites 0..1)
+    and #$fc
+    sta s_prime_reg_temp
+    lda VIC_SPR_EXP_Y
+    and #$03
+    ora s_prime_reg_temp
+    sta VIC_SPR_EXP_Y
     lda s_enable_mask
     sta VIC_SPR_ENABLE
 
@@ -4882,6 +5095,33 @@ multiplexer_irq_step:
     sta s_irq_mask_temp
 +   lda s_irq_mask_temp
     sta VIC_SPR_MULTICOLOR
+
+    ; Update X & Y Expansion bits for this physical slot (both TATE vertical & horizontal 2x scale)
+    lda s_phys_mask, x
+    eor #$ff
+    and VIC_SPR_EXP_X
+    sta s_irq_mask_temp
+    ldy s_irq_virt_temp
+    lda v_spr_exp_x, y
+    beq +
+    lda s_irq_mask_temp
+    ora s_phys_mask, x
+    sta s_irq_mask_temp
++   lda s_irq_mask_temp
+    sta VIC_SPR_EXP_X
+
+    lda s_phys_mask, x
+    eor #$ff
+    and VIC_SPR_EXP_Y
+    sta s_irq_mask_temp
+    ldy s_irq_virt_temp
+    lda v_spr_exp_x, y
+    beq +
+    lda s_irq_mask_temp
+    ora s_phys_mask, x
+    sta s_irq_mask_temp
++   lda s_irq_mask_temp
+    sta VIC_SPR_EXP_Y
 
     ; Ensure this physical slot remains enabled
     lda VIC_SPR_ENABLE
