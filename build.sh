@@ -10,7 +10,7 @@ fi
 echo "==> Using ACME Assembler: $ACME_BIN"
 
 # Game Version
-GAME_VERSION="1.1"
+GAME_VERSION="1.2"
 
 # Create output bin directory
 mkdir -p bin

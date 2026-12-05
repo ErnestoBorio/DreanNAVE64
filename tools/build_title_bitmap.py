@@ -191,9 +191,9 @@ def main():
     # 7. "DREAN64.ITCH.IO" at Column 1, Rows 5..19 (15 chars, centered: (25-15)//2 = 5)
     draw_string(1, 5, str_to_codes('DREAN64.ITCH.IO'))
 
-    # 8. Version label (e.g. "v1.1") in down-right corner using small 3x5 micro font
+    # 8. Version label (e.g. "v1.2") in down-right corner using small 3x5 micro font
     version_file = os.path.join(repo_root, 'VERSION')
-    version_str = '1.1'
+    version_str = '1.2'
     if os.path.isfile(version_file):
         with open(version_file, 'r') as vf:
             v_val = vf.read().strip()
