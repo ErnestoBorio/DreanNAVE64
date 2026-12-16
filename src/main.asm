@@ -416,20 +416,20 @@ sid_music_data:
 }
 
 ; ------------------------------------------------------------------------------
-; VIC-II Hardware Sprite Data (41 blocks x 64 bytes = 2,624 bytes: $3000 - $3A3F)
+; VIC-II Hardware Sprite Data (42 blocks x 64 bytes = 2,688 bytes: $3000 - $3A7F)
 ; ------------------------------------------------------------------------------
 * = $3000
 !src "src/sprites_data.asm"
 
-; Assert that all sprite data fits safely within $3A40
-!if * > $3a40 {
-    !error "Fatal: Sprite data exceeded $3A40! Sprite collision."
+; Assert that all sprite data fits safely within $3A80
+!if * > $3a80 {
+    !error "Fatal: Sprite data exceeded $3A80! Sprite collision."
 }
 
 ; ------------------------------------------------------------------------------
-; Main Gameplay Code + Title Bitmap Section ($3A40 - $7FFF)
+; Main Gameplay Code + Title Bitmap Section ($3A80 - $7FFF)
 ; ------------------------------------------------------------------------------
-* = $3a40
+* = $3a80
 !src "src/weapons.asm"
 !src "src/enemies.asm"
 

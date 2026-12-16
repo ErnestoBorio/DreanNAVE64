@@ -107,7 +107,8 @@ hud_show:
 
 !ifdef DEBUG_BUILD {
     ; In DEBUG_BUILD mode: "DEBUG" completely replaces the High Score display
-    ; Rendered across Cols 23..19 (exact 5 columns of the high score number), in Red:
+    ; Rendered across Cols 23..19 (exact 5 columns of the high score number):
+    ; Red = normal damage, Cyan = God Mode (F1) active
     ; 'D'=68, 'E'=69, 'B'=66, 'U'=85, 'G'=71
     lda #68                     ; 'D'
     sta $0417                   ; Col 23
@@ -119,12 +120,7 @@ hud_show:
     sta $0414                   ; Col 20
     lda #71                     ; 'G'
     sta $0413                   ; Col 19
-    lda #COLOR_RED
-    sta $d817
-    sta $d816
-    sta $d815
-    sta $d814
-    sta $d813
+    jsr hud_update_debug_color
 } else {
     ; 2. Draw 'HI' centered between Score (Col 31) and Energy Bar Heart (Col 10)
     ; HI-score cluster occupies Cols 25..17 (5 spaces above: Cols 30..26, 6 spaces below: Cols 16..11)
@@ -400,6 +396,24 @@ hud_render_score:
     cpx #5
     bne -
     rts
+
+!ifdef DEBUG_BUILD {
+; ==============================================================================
+; Subroutine: hud_update_debug_color
+; Purpose: Colors the "DEBUG" HUD label Cyan when God Mode (F1) is active, Red otherwise.
+; ==============================================================================
+hud_update_debug_color:
+    lda #COLOR_RED
+    ldx g_debug_god_mode
+    beq +
+    lda #COLOR_CYAN
++   sta $d817
+    sta $d816
+    sta $d815
+    sta $d814
+    sta $d813
+    rts
+}
 
 ; ==============================================================================
 ; Subroutine: hud_render_hiscore

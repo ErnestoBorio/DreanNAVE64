@@ -66,11 +66,14 @@ collisions_check:
     dey                         ; 1..5 -> 0..4
     lda shot_v_threshold_table, y
     sta s_coll_temp
-    lda #21
+    lda g_enemy_archetype, x
+    cmp #ARCHETYPE_SATURN
+    beq @large_shot_v
     cpx #0
-    bne @do_shot_v_check
+    bne @normal_shot_v
     lda g_boss_meta_type
     beq @normal_shot_v
+@large_shot_v:
     lda s_coll_temp
     clc
     adc #20
@@ -110,18 +113,25 @@ collisions_check:
     bne @skip_enemy             ; Out of horizontal range (diff < 0 or diff >= 256)
 
     lda shot_h_thresh_table, y
+    ldy g_enemy_archetype, x
+    cpy #ARCHETYPE_SATURN
+    beq @large_shot_h
     cpx #0
     bne @do_shot_h_check
     ldy g_boss_meta_type
     beq @do_shot_h_check
+@large_shot_h:
     clc
-    adc #20                     ; Big Skull visual width is 44px (+20 over 24px)
+    adc #20                     ; 48x42 boss / 2x-scaled Saturn visual height (+20 over 24px)
 @do_shot_h_check:
     sta s_coll_temp
     lda s_coll_diff_lo
-    beq @skip_enemy
+    beq @skip_enemy_far
     cmp s_coll_temp
-    bcs @skip_enemy
+    bcc @shot_hit_confirmed
+@skip_enemy_far:
+    jmp @next_enemy
+@shot_hit_confirmed:
 
     ; --------------------------------------------------------------------------
     ; Direct Hit Confirmed! (All player ship phases deal 1 HP damage)
@@ -132,7 +142,8 @@ collisions_check:
     beq @trigger_hit_spark
 
     dec g_enemy_hp, x
-    beq @enemy_destroyed
+    bne @enemy_damaged
+    jmp @enemy_destroyed
 
 @enemy_damaged:
     ; Space Invader (Archetype 10) is immune to shot knockback!
@@ -195,12 +206,16 @@ collisions_check:
     sta g_missile_x + 1
 
     lda g_enemy_y, x
+    ldy g_enemy_archetype, x
+    cpy #ARCHETYPE_SATURN
+    beq @center_large_spark
     cpx #0
     bne +
     ldy g_boss_meta_type
     beq +
+@center_large_spark:
     clc
-    adc #10                     ; Center 21px hit spark on 42px-tall Big Skull jaw
+    adc #10                     ; Center 21px hit spark on 42px-wide boss or 2x-scaled Saturn
 +   sta g_missile_y
 
     ; Pick a random energy color for the hit spark
@@ -372,13 +387,10 @@ collisions_check_player:
     bne +
     rts
 +
-    ; If player is currently invulnerable/blinking or Shift+F3 invincible:
+    ; If player is currently invulnerable/blinking after a hit:
     ; skip normal damage, but still let Saturn knock the player back (no HP loss)!
-    lda g_player_invincible
-    bne @skip_player_hits
     lda g_player_invuln_timer
     beq +
-@skip_player_hits:
     jmp saturn_check_invuln_knockback
 +
     ; --------------------------------------------------------------------------
@@ -409,10 +421,14 @@ collisions_check_player:
 +   lda player_enemy_v_thresh, y
     sta s_coll_temp
     lda player_enemy_v_lead, y
+    ldy g_enemy_archetype, x
+    cpy #ARCHETYPE_SATURN
+    beq @large_player_v
     cpx #0
-    bne @do_player_v_check
+    bne @restore_y_v_check
     ldy g_boss_meta_type
     beq @restore_y_v_check
+@large_player_v:
     clc
     adc #19
     pha
@@ -438,14 +454,18 @@ collisions_check_player:
     bcs @next_enemy_ship
 
     ; Horizontal range check with tier-specific inset hitbox:
-    ; Big Skull (44px visual height in TATE, 2px jaw inset): lead += 20, thresh += 18
+    ; 48x42 boss / 2x-scaled Saturn: lead += 20, thresh += 18
     lda player_enemy_h_thresh, y
     sta s_coll_temp
     lda player_enemy_h_lead, y
+    ldy g_enemy_archetype, x
+    cpy #ARCHETYPE_SATURN
+    beq @large_player_h
     cpx #0
     bne @do_player_h_check
     ldy g_boss_meta_type
     beq @do_player_h_check
+@large_player_h:
     clc
     adc #20
     pha
@@ -600,10 +620,16 @@ collisions_check_player:
     lda g_enemy_y, x
     sta g_player_spark_y
 
-    ; Saturn (Archetype 9) is indestructible: knocks player back 100px and damages player without dying
+    ; Saturn (Archetype 9) is indestructible: sparks at player, bounces player back, damages player without dying
     lda g_enemy_archetype, x
     cmp #ARCHETYPE_SATURN
     bne @check_boss_collision
+    lda g_player_x + 0
+    sta g_player_spark_x_lo
+    lda g_player_x + 1
+    sta g_player_spark_x_hi
+    lda g_player_y
+    sta g_player_spark_y
     jsr saturn_knockback_player
     jmp @player_take_hit
 
@@ -642,17 +668,6 @@ collisions_check_player:
     jsr collisions_kill_enemy
 
 @player_take_hit:
-!ifdef DEBUG_BUILD {
-    ; In DEBUG_BUILD mode: God mode / invulnerable.
-    ; Give visual damage feedback (border flash + invuln flicker) but do NOT subtract HP or demote phase.
-    lda #COLOR_WHITE
-    sta VIC_BORDER_COLOR
-    lda #6
-    sta g_debug_border_timer
-    lda #70
-    sta g_player_invuln_timer
-    rts
-} else {
     ; 1. White border flash for damage feedback
     lda #COLOR_WHITE
     sta VIC_BORDER_COLOR
@@ -662,6 +677,14 @@ collisions_check_player:
     ; 2. 70-frame invulnerability window (~1.17 seconds at 60 Hz NTSC)
     lda #70
     sta g_player_invuln_timer
+
+!ifdef DEBUG_BUILD {
+    ; If debug God Mode (F1) is active, skip HP loss and phase demotion
+    lda g_debug_god_mode
+    beq +
+    rts
++
+}
 
     ; 3. Phase demotion & HP damage
     lda g_player_phase
@@ -693,7 +716,6 @@ collisions_check_player:
     sta g_clutch_timer_hi
 }
 +   rts
-}
 
 @player_destroyed:
     ; Reached 0 HP: player is dead, ship motion stops, trigger explosion

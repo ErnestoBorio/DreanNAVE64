@@ -65,10 +65,6 @@
 * **Correction**: Press <kbd>DEL</kbd> / <kbd>Backspace</kbd>.
 * **Confirm**: Press <kbd>Return</kbd>.
 
-### Debug / Testing Shortcuts
-* <kbd>Shift</kbd> + <kbd>F3</kbd>: Toggle Invincibility / God Mode.
-* <kbd>Shift</kbd> + <kbd>P</kbd>: Force spawn an immediate Powerup item.
-
 ---
 
 ## Building and Running

@@ -89,7 +89,6 @@ g_enemy_reload_timer: !fill MAX_ENEMIES, 60
 
 ; Free-roaming wave spawn timer
 g_wave_spawn_timer: !byte 20
-g_first_spawn_force: !byte 0    ; 0 = timeline progression, 1..8 = force Enemy 1..8 on next spawn only
 
 ; ------------------------------------------------------------------------------
 ; Dynamic Difficulty, Squadron & Boss Milestone State
@@ -269,23 +268,23 @@ tier_spawn_table:
     ; Tier 1 (20..44s): 69% E1 (11), 31% E2 (5)
     !byte 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2
 
-    ; Tier 2 (45..74s): E1 (6), E2 (5), E3 (3), Saturn (1), Space Invader (1)
-    !byte 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 9, 10
+    ; Tier 2 (45..74s): Scarcer basic E1/E2; E3 + Saturn/Space Invader enter
+    !byte 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 9, 9, 10, 10
 
-    ; Tier 3 (75..114s): E1 (3), E2 (3), E3 (4), E4 (4), Saturn (1), Space Invader (1)
-    !byte 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 9, 10
+    ; Tier 3 (75..114s): E1 (2), E2 (2), E3 (4), E4 (4), Saturn (2), Space Invader (2)
+    !byte 1, 1, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 9, 9, 10, 10
 
-    ; Tier 4 (115..199s): E1: 3, E2: 3, E3: 3, E4: 2, E5: 3, Saturn: 1, Space Invader: 1
-    !byte 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 9, 10
+    ; Tier 4 (115..199s): E1 (1), E2 (2), E3 (3), E4 (3), E5 (3), Saturn (2), Space Invader (2)
+    !byte 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 9, 9, 10, 10
 
-    ; Tier 5 (200..279s): E1: 2, E2: 3, E3: 3, E4: 2, E5: 3, E6: 1, Saturn: 1, Space Invader: 1
-    !byte 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 6, 9, 10
+    ; Tier 5 (200..279s): E1 (1), E2 (1), E3 (2), E4 (3), E5 (3), E6 (2), Saturn (2), Invader (2)
+    !byte 1, 2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 9, 9, 10, 10
 
-    ; Tier 6 (280..359s): E1: 2, E2: 2, E3: 3, E4: 2, E5: 3, E6: 1, E7: 1, Saturn: 1, Space Invader: 1
-    !byte 1, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 6, 7, 9, 10
+    ; Tier 6 (280..359s): E1 (1), E2 (1), E3 (2), E4 (2), E5 (3), E6 (2), E7 (2), Saturn (1), Invader (2)
+    !byte 1, 2, 3, 3, 4, 4, 5, 5, 5, 6, 6, 7, 7, 9, 10, 10
 
-    ; Tier 7 (360s+ / 6:00+): E1: 1, E2: 2, E3: 2, E4: 3, E5: 3, E6: 1, E7: 1, E8: 1, Saturn: 1, Space Invader: 1
-    !byte 1, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 7, 8, 9, 10
+    ; Tier 7 (360s+ / 6:00+): Rare basics, heavy & elite focus
+    !byte 1, 2, 3, 4, 4, 5, 5, 5, 6, 6, 7, 7, 8, 8, 9, 10
 
 
 ; ------------------------------------------------------------------------------
@@ -415,7 +414,6 @@ enemies_init:
     lda #0
     sta g_multiplexer_active
     sta g_sort_count
-    sta g_first_spawn_force
     sta g_squadron_remaining
     sta g_squadron_burst_timer
     sta g_clutch_timer_lo
@@ -460,10 +458,11 @@ enemies_init:
     sta VIC_SPR_PRIORITY
     rts
 
+!ifdef DEBUG_BUILD {
 ; ==============================================================================
 ; Subroutine: enemies_spawn_archetype
-; Purpose: Spawns an enemy of specified archetype (0..7) in a free slot.
-; Input: A = archetype (0..7)
+; Purpose: Spawns an enemy of specified archetype (1..10) in a free slot.
+; Input: A = archetype (1..10)
 ; ==============================================================================
 enemies_spawn_archetype:
     pha                         ; Save archetype on stack
@@ -514,8 +513,9 @@ enemies_spawn_archetype:
     sta g_enemy_phase, y
     sta g_enemy_pattern, y
 
-    pla                         ; Restore archetype (0..7)
+    pla                         ; Restore archetype (1..10)
     jmp enemy_setup_archetype_slot
+}
 
 ; ==============================================================================
 ; Helper Subroutine: enemies_get_random_spawn_y
@@ -569,31 +569,26 @@ enemies_spawn:
     bne -
 
     ; Max allowed active enemies (driven by elapsed game timeline):
-    ; Lower density (max 5 simultaneous enemies) keeps the screen readable
+    ; Tighter density cap (max 4 simultaneous enemies) keeps screen clean with heavier foes
     lda g_game_time_total_sec + 1
-    bne @density_late           ; T >= 256s -> max 5
+    bne @density_late           ; T >= 256s -> max 4
 
     lda g_game_time_total_sec + 0
-    cmp #30
+    cmp #40
     bcs +
-    ldy #2                      ; 0..29s: max 2
+    ldy #2                      ; 0..39s: max 2
     jmp @check_density_limit
 
-+   cmp #60
++   cmp #120
     bcs +
-    ldy #3                      ; 30..59s: max 3
+    ldy #3                      ; 40..119s: max 3
     jmp @check_density_limit
 
-+   cmp #100
-    bcs +
-    ldy #4                      ; 60..99s: max 4
-    jmp @check_density_limit
-
-+   ldy #5                      ; 100s+: max 5
++   ldy #4                      ; 120s+: max 4
     jmp @check_density_limit
 
 @density_late:
-    ldy #5                      ; Deep game cap: max 5 enemies
+    ldy #4                      ; Deep game cap: max 4 enemies
 
 @check_density_limit:
     cpy s_active_count
@@ -676,13 +671,7 @@ enemies_spawn:
     sta g_enemy_exploding, y
     sta g_enemy_flash, y
 
-    ; Select archetype (via one-shot debug spawn or progression timeline)
-    lda g_first_spawn_force
-    beq @use_timeline
-    ldx #0
-    stx g_first_spawn_force     ; Reset one-shot flag after use
-    jmp @setup_archetype
-
+    ; Select archetype via progression timeline
 @use_timeline:
     ldx #7
 -   lda g_game_time_total_sec + 1
@@ -965,11 +954,11 @@ enemy_setup_archetype_slot:
     lda #1
     sta g_enemy_x_hi, y         ; X = 344 (off-screen top)
 
-    ; Random horizontal position Y in [66..193]
+    ; Random horizontal position Y in [58..185] (fits 42px-wide 2x-scaled Saturn cleanly)
     jsr starfield_rand
     and #$7f
     clc
-    adc #66
+    adc #58
     sta g_enemy_y, y
     sta g_enemy_base_y, y
 
@@ -1021,9 +1010,10 @@ enemies_start_squadron:
     beq @squad_pincer           ; 2 -> Pincer (25%)
 
 @squad_flotilla:
-    ; Type 3: Sine Flotilla (3 Sine Interceptors from Top)
+    ; Type 3: Sine Flotilla (2 Sine Interceptors from Top)
     lda #3
     sta g_squadron_type
+    lda #2
     sta g_squadron_remaining
     lda #1
     sta g_squadron_burst_timer
@@ -1039,10 +1029,10 @@ enemies_start_squadron:
     rts
 
 @squad_convoy:
-    ; Type 1: Convoy (3 Scouts along same Y corridor)
+    ; Type 1: Convoy (2 Scouts along same Y corridor)
     lda #1
     sta g_squadron_type
-    lda #3
+    lda #2
     sta g_squadron_remaining
     jsr enemies_get_random_spawn_y
     sta g_squadron_y
@@ -1055,7 +1045,7 @@ enemies_start_squadron:
 ; Purpose: Spawns one member of the currently active squadron formation.
 ; ==============================================================================
 enemies_spawn_squadron_member:
-    ; Count active enemies to respect max density limit (5 enemies)
+    ; Count active enemies to respect tight squadron density limit (max 3 enemies)
     lda #0
     sta s_active_count
     ldx #0
@@ -1067,7 +1057,7 @@ enemies_spawn_squadron_member:
     bne -
 
     lda s_active_count
-    cmp #5
+    cmp #3
     bcs @squad_member_skip
 
     ; Find free slot
@@ -1594,10 +1584,10 @@ enemies_update:
 
 @try_squadron:
     jsr starfield_rand
-    and #$03                    ; 0..3
-    bne @do_normal_spawn        ; 1, 2, 3 -> normal spawn (75%)
+    and #$07                    ; 0..7 -> 12.5% squadron chance (scarcer basic bursts)
+    bne @do_normal_spawn
 
-    ; 0 -> Start Choreographed Squadron (25%)
+    ; 0 -> Start Choreographed Squadron (12.5%)
     jsr enemies_start_squadron
     jmp @reset_spawn_timer
 
@@ -1605,7 +1595,7 @@ enemies_update:
     jsr enemies_spawn
 
 @reset_spawn_timer:
-    ; Reset timer based on elapsed time:
+    ; Reset timer based on elapsed time (slower cadence so basic enemies don't pile up):
     lda g_game_time_total_sec + 1
     bne @late_spawn             ; T >= 256s
 
@@ -1618,9 +1608,9 @@ enemies_update:
     and #$0f
     clc
 !ifdef NTSC_BUILD {
-    adc #60                     ; 60..75 frames (~1.0..1.25s per spawn at 60 Hz NTSC)
+    adc #90                     ; 90..105 frames (~1.5..1.75s per spawn at 60 Hz NTSC)
 } else {
-    adc #50                     ; 50..65 frames (~1.0..1.3s per spawn at 50 Hz PAL)
+    adc #75                     ; 75..90 frames (~1.5..1.8s per spawn at 50 Hz PAL)
 }
     sta g_wave_spawn_timer
     jmp @update_entities
@@ -1634,9 +1624,9 @@ enemies_update:
     and #$0f
     clc
 !ifdef NTSC_BUILD {
-    adc #48                     ; 48..63 frames (~0.8..1.05s per spawn at 60 Hz NTSC)
+    adc #78                     ; 78..93 frames (~1.3..1.55s per spawn at 60 Hz NTSC)
 } else {
-    adc #40                     ; 40..55 frames (~0.8..1.1s per spawn at 50 Hz PAL)
+    adc #65                     ; 65..80 frames (~1.3..1.6s per spawn at 50 Hz PAL)
 }
     sta g_wave_spawn_timer
     jmp @update_entities
@@ -1647,12 +1637,12 @@ enemies_update:
 
     ; Phase 3 (90..149s)
     jsr starfield_rand
-    and #$0d
+    and #$0f
     clc
 !ifdef NTSC_BUILD {
-    adc #42                     ; 42..55 frames (~0.7..0.92s per spawn at 60 Hz NTSC)
+    adc #66                     ; 66..81 frames (~1.1..1.35s per spawn at 60 Hz NTSC)
 } else {
-    adc #35                     ; 35..48 frames (~0.7..1.0s per spawn at 50 Hz PAL)
+    adc #55                     ; 55..70 frames (~1.1..1.4s per spawn at 50 Hz PAL)
 }
     sta g_wave_spawn_timer
     jmp @update_entities
@@ -1660,12 +1650,12 @@ enemies_update:
 @late_spawn:
     ; Phase 4 (150s+)
     jsr starfield_rand
-    and #$0c
+    and #$0f
     clc
 !ifdef NTSC_BUILD {
-    adc #36                     ; 36..48 frames (~0.6..0.80s per spawn at 60 Hz NTSC)
+    adc #56                     ; 56..71 frames (~0.93..1.18s per spawn at 60 Hz NTSC)
 } else {
-    adc #30                     ; 30..42 frames (~0.6..0.85s per spawn at 50 Hz PAL)
+    adc #46                     ; 46..61 frames (~0.92..1.22s per spawn at 50 Hz PAL)
 }
     sta g_wave_spawn_timer
 
@@ -1755,7 +1745,7 @@ enemies_update:
     lda g_game_time_frames
     and #$02
     beq +
-    lda #COLOR_RED
+    lda #COLOR_CYAN
     bne @store_color
 +   lda #COLOR_WHITE
     bne @store_color
@@ -3809,7 +3799,7 @@ enemies_update:
 @saturn_step_left:
     dec g_enemy_y, x
     lda g_enemy_y, x
-    cmp #28
+    cmp #10                     ; Allow 42px-wide Saturn to glide cleanly off left edge
     bcs @saturn_do_gravity
     lda #0
     sta g_enemy_active, x
@@ -4416,9 +4406,16 @@ multiplexer_export:
     ldy g_enemy_exploding, x
     bne @exp_enemy_hires        ; Explosion -> Hi-res monochrome, unscaled
     lda g_enemy_archetype, x
+    cmp #ARCHETYPE_SATURN
+    bne @exp_chk_invader
+    ; Saturn: Multicolor + 2x X & Y expanded (48x42 cosmic planet!)
+    lda #1
+    sta v_spr_exp_x, x
+    bne @exp_enemy_store_mc
+@exp_chk_invader:
     cmp #ARCHETYPE_INVADER
     bne @exp_enemy_mc
-    ; Space Invader: Hi-res monochrome + VIC-II X-expanded (TATE vertical 2x scale)
+    ; Space Invader: Hi-res monochrome + 2x X & Y expanded
     lda #1
     sta v_spr_exp_x, x
 @exp_enemy_hires:
@@ -4990,11 +4987,16 @@ multiplexer_prime:
     cmp #7
     bcc @no_multiplex
 
-    ; First trigger line = v_spr_y[g_sort_order[0]] + 21 (compute BEFORE enabling IRQ flag!)
+    ; First trigger line = v_spr_y[g_sort_order[0]] + (42 if 2x Y-expanded Saturn, else 21)
     ldy g_sort_order + 0
-    lda v_spr_y, y
-    clc
-    adc #21
+    lda #21
+    ldx v_spr_exp_x, y
+    beq +
+    ldx v_spr_mc, y
+    beq +
+    lda #42
++   clc
+    adc v_spr_y, y
     bcs @no_multiplex
     cmp #245
     bcs @no_multiplex
@@ -5144,13 +5146,18 @@ multiplexer_irq_step:
     cmp g_sort_count
     bcs @multiplex_done
 
-    ; Next trigger line is bottom of virtual sprite g_irq_curr_virt
+    ; Next trigger line is bottom of virtual sprite g_irq_curr_virt (+42 for 2x Y-expanded Saturn)
     ldy g_irq_curr_virt
     lda g_sort_order, y
     tay
-    lda v_spr_y, y
-    clc
-    adc #21
+    lda #21
+    ldx v_spr_exp_x, y
+    beq +
+    ldx v_spr_mc, y
+    beq +
+    lda #42
++   clc
+    adc v_spr_y, y
     bcs @multiplex_done
     cmp #244
     bcs @multiplex_done

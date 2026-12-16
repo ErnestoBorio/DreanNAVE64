@@ -300,42 +300,6 @@ powerups_spawn:
     jmp powerup_do_spawn
 
 ; ==============================================================================
-; Subroutine: powerups_spawn_forced
-; Purpose: Immediately spawns powerup for debug hotkey, cycling P -> B -> E -> P.
-; ==============================================================================
-powerups_spawn_forced:
-    inc g_powerup_type
-    lda g_powerup_type
-    cmp #NUM_POWERUP_TYPES
-    bcc +
-    lda #0
-    sta g_powerup_type
-+   jsr powerup_do_spawn
-    ; Visual border flash feedback
-    lda #COLOR_WHITE
-    sta VIC_BORDER_COLOR
-    lda #8
-    sta g_debug_border_timer
-    rts
-
-; ==============================================================================
-; Subroutine: powerups_spawn_forced_type
-; Purpose: Immediately spawns specified powerup type passed in Accumulator.
-; ==============================================================================
-powerups_spawn_forced_type:
-    sta g_powerup_type
-    jsr powerup_do_spawn
-    ; Visual border flash feedback
-    lda #COLOR_WHITE
-    sta VIC_BORDER_COLOR
-    lda #8
-    sta g_debug_border_timer
-    rts
-
-powerups_spawn_forced_pos:
-    jmp powerup_do_spawn
-
-; ==============================================================================
 ; Subroutine: powerups_erase
 ; Purpose: Deactivates current powerup sprite.
 ; ==============================================================================

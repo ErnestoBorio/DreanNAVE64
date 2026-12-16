@@ -26,9 +26,11 @@ s_grav_ady:         !byte 0
 s_grav_dx_step:     !byte 0     ; 0, +1, or $FF (-1)
 s_grav_dy_step:     !byte 0     ; 0, +1, or $FF (-1)
 s_grav_pull_steps:  !byte 1     ; 1 or 2 pixel steps this frame
+s_grav_acc:         !byte 0     ; Persistent 8-bit Bresenham accumulator for straight-line pull
 g_player_knockback: !byte 0     ; Countdown frames remaining in Saturn 8-way bounce (0 = inactive)
 g_kb_vx:            !byte 0     ; Signed per-frame X bounce velocity
 g_kb_vy:            !byte 0     ; Signed per-frame Y bounce velocity
+s_inv_anim_cnt:     !byte 0     ; Uniform march animation frame counter for Space Invader
 
 !ifdef NTSC_BUILD {
 SATURN_KB_AXIAL    = 6          ; 6 px/frame @ 60 Hz NTSC (3x normal player speed)
@@ -199,26 +201,79 @@ saturn_apply_steps:
 +   rts
 
 ; ------------------------------------------------------------------------------
-; Helper: saturn_step_tx_ty
-; Applies (s_grav_dx_step, s_grav_dy_step) to (s_grav_tx_lo/hi, s_grav_ty)
-; and clamps X to [24..316] and Y to [50..232]. Preserves X and Y.
+; Helpers: saturn_step_x / saturn_step_y / saturn_step_tx_ty
+; Advances target 1 true Bresenham step along the exact straight line toward
+; Saturn (proportional dx:dy ratio at any angle), clamped to screen bounds.
+; Preserves X and Y.
 ; ------------------------------------------------------------------------------
 saturn_step_tx_ty:
+    lda s_grav_adx
+    cmp s_grav_ady
+    bcc @bs_y_major
+
+@bs_x_major:
+    ; X is major axis (|dx| >= |dy|): always step X once, step Y proportionally
+    jsr saturn_step_x
+    lda s_grav_ady
+    beq @bs_done
+    lda s_grav_acc
+    cmp s_grav_adx
+    bcc +
+    lda #0
++   clc
+    adc s_grav_ady
+    bcs @bs_x_take_y
+    cmp s_grav_adx
+    bcc @bs_x_save_acc
+@bs_x_take_y:
+    sec
+    sbc s_grav_adx
+    sta s_grav_acc
+    jmp saturn_step_y
+@bs_x_save_acc:
+    sta s_grav_acc
+@bs_done:
+    rts
+
+@bs_y_major:
+    ; Y is major axis (|dy| > |dx|): always step Y once, step X proportionally
+    jsr saturn_step_y
+    lda s_grav_adx
+    beq @bs_done
+    lda s_grav_acc
+    cmp s_grav_ady
+    bcc +
+    lda #0
++   clc
+    adc s_grav_adx
+    bcs @bs_y_take_x
+    cmp s_grav_ady
+    bcc @bs_y_save_acc
+@bs_y_take_x:
+    sec
+    sbc s_grav_ady
+    sta s_grav_acc
+    jmp saturn_step_x
+@bs_y_save_acc:
+    sta s_grav_acc
+    rts
+
+saturn_step_x:
     lda s_grav_dx_step
-    beq @step_y
+    beq @step_x_done
     bmi @step_x_dec
     inc s_grav_tx_lo
     bne +
     inc s_grav_tx_hi
 +   ; Clamp X <= 316 ($013C)
     lda s_grav_tx_hi
-    beq @step_y
+    beq @step_x_done
     lda s_grav_tx_lo
     cmp #60
-    bcc @step_y
+    bcc @step_x_done
     lda #60
     sta s_grav_tx_lo
-    jmp @step_y
+    rts
 @step_x_dec:
     lda s_grav_tx_lo
     bne +
@@ -226,20 +281,23 @@ saturn_step_tx_ty:
 +   dec s_grav_tx_lo
     ; Clamp X >= 24
     lda s_grav_tx_hi
-    bne @step_y
+    bne @step_x_done
     lda s_grav_tx_lo
     cmp #SPRITE_MIN_X
-    bcs @step_y
+    bcs @step_x_done
     lda #SPRITE_MIN_X
     sta s_grav_tx_lo
-@step_y:
+@step_x_done:
+    rts
+
+saturn_step_y:
     lda s_grav_dy_step
-    beq @step_done
+    beq @step_y_done
     bmi @step_y_dec
     inc s_grav_ty
     lda s_grav_ty
     cmp #233
-    bcc @step_done
+    bcc @step_y_done
     lda #232
     sta s_grav_ty
     rts
@@ -247,10 +305,10 @@ saturn_step_tx_ty:
     dec s_grav_ty
     lda s_grav_ty
     cmp #SPRITE_MIN_Y
-    bcs @step_done
+    bcs @step_y_done
     lda #SPRITE_MIN_Y
     sta s_grav_ty
-@step_done:
+@step_y_done:
     rts
 
 ; ==============================================================================
@@ -286,6 +344,25 @@ saturn_apply_gravity:
     beq @grav_done
     lda g_player_knockback
     bne @grav_done
+
+    ; Saturn is 2x-scaled (48x42): offset its center by +12 X, +10 Y vs Phase 1-3 (24x21) player
+    lda g_player_phase
+    cmp #4
+    bcs @grav_center_ready
+    lda s_grav_sx_lo
+    clc
+    adc #12
+    sta s_grav_sx_lo
+    bcc +
+    inc s_grav_sx_hi
++   lda s_grav_sy
+    clc
+    adc #10
+    bcc +
+    lda #255
++   sta s_grav_sy
+
+@grav_center_ready:
     lda g_player_x + 0
     sta s_grav_tx_lo
     lda g_player_x + 1
@@ -329,35 +406,39 @@ saturn_apply_gravity:
 saturn_knockback_player:
     stx s_grav_sat_slot
 
-    ; Compute player center (Phase 4-5 ships are 48x42 -> +12 X, +10 Y vs 24x21 Saturn)
-    lda g_player_x + 0
-    sta s_grav_tx_lo
-    lda g_player_x + 1
-    sta s_grav_tx_hi
-    lda g_player_y
-    sta s_grav_ty
+    ; Saturn is 2x-scaled (48x42): compute center-to-center (player_c - sat_c).
+    ; For Phase 4-5 (48x42), both sprites have identical centers (+0, +0).
+    ; For Phase 1-3 (24x21), Saturn's center is at (+12 X, +10 Y) relative to player's origin.
+    lda g_enemy_x_lo, x
+    sta s_grav_sx_lo
+    lda g_enemy_x_hi, x
+    sta s_grav_sx_hi
+    lda g_enemy_y, x
+    sta s_grav_sy
     lda g_player_phase
     cmp #4
-    bcc @kb_center_ok
-    lda s_grav_tx_lo
+    bcs @kb_center_ok
+    lda s_grav_sx_lo
     clc
     adc #12
-    sta s_grav_tx_lo
+    sta s_grav_sx_lo
     bcc +
-    inc s_grav_tx_hi
-+   lda s_grav_ty
+    inc s_grav_sx_hi
++   lda s_grav_sy
     clc
     adc #10
-    sta s_grav_ty
+    bcc +
+    lda #255
++   sta s_grav_sy
 
 @kb_center_ok:
-    ; 1. Relative X: dx = player_cx - sat_x -> adx = |dx|, dx_step = +1 (above) / $FF (below)
-    lda s_grav_tx_lo
+    ; 1. Relative X: dx = player_x - sat_cx -> adx = |dx|, dx_step = +1 (above) / $FF (below)
+    lda g_player_x + 0
     sec
-    sbc g_enemy_x_lo, x
+    sbc s_grav_sx_lo
     sta s_grav_adx
-    lda s_grav_tx_hi
-    sbc g_enemy_x_hi, x
+    lda g_player_x + 1
+    sbc s_grav_sx_hi
     bpl @kb_dx_pos
     lda s_grav_adx
     eor #$ff
@@ -381,10 +462,10 @@ saturn_knockback_player:
     sta s_grav_dx_step
 
 @kb_calc_dy:
-    ; 2. Relative Y: dy = player_cy - sat_y -> ady = |dy|, dy_step = +1 (right) / $FF (left)
-    lda s_grav_ty
+    ; 2. Relative Y: dy = player_y - sat_cy -> ady = |dy|, dy_step = +1 (right) / $FF (left)
+    lda g_player_y
     sec
-    sbc g_enemy_y, x
+    sbc s_grav_sy
     bcs @kb_dy_pos
     eor #$ff
     clc
@@ -558,7 +639,9 @@ saturn_update_knockback:
 ; ==============================================================================
 saturn_check_invuln_knockback:
     lda g_player_knockback
-    bne @inv_kb_exit            ; Already sliding back to bottom
+    beq +
+    rts                         ; Already bouncing away from Saturn
++
 
     ldy g_player_phase
     dey
@@ -573,19 +656,31 @@ saturn_check_invuln_knockback:
     cmp #ARCHETYPE_SATURN
     bne @inv_kb_next
 
-    ; Vertical (Y) AABB check matching collisions_check_player
+    ; Vertical (Y) AABB check for 2x-scaled (48x42) Saturn (lead + 19, thresh + 17)
+    lda player_enemy_v_thresh, y
+    clc
+    adc #17
+    sta s_coll_temp
     lda player_enemy_v_lead, y
+    clc
+    adc #19
     clc
     adc g_enemy_y, x
     sec
     sbc g_player_y
     bcc @inv_kb_next
     beq @inv_kb_next
-    cmp player_enemy_v_thresh, y
+    cmp s_coll_temp
     bcs @inv_kb_next
 
-    ; Horizontal (16-bit X) AABB check matching collisions_check_player
+    ; Horizontal (16-bit X) AABB check for 2x-scaled (48x42) Saturn (lead + 20, thresh + 18)
+    lda player_enemy_h_thresh, y
+    clc
+    adc #18
+    sta s_coll_temp
     lda player_enemy_h_lead, y
+    clc
+    adc #20
     clc
     adc g_enemy_x_lo, x
     sta s_coll_diff_lo
@@ -603,24 +698,25 @@ saturn_check_invuln_knockback:
 
     lda s_coll_diff_lo
     beq @inv_kb_next
-    cmp player_enemy_h_thresh, y
+    cmp s_coll_temp
     bcs @inv_kb_next
 
-    ; Contact while immune/flashing: spark + knockback to bottom, ZERO HP loss!
+    ; Contact while immune/flashing: spark at player + 8-way bounce, ZERO HP loss!
     lda #6
     sta g_player_spark_timer
-    lda g_enemy_x_lo, x
+    lda g_player_x + 0
     sta g_player_spark_x_lo
-    lda g_enemy_x_hi, x
+    lda g_player_x + 1
     sta g_player_spark_x_hi
-    lda g_enemy_y, x
+    lda g_player_y
     sta g_player_spark_y
     jmp saturn_knockback_player
 
 @inv_kb_next:
     inx
     cpx #MAX_ENEMIES
-    bne @inv_kb_loop
+    beq @inv_kb_exit
+    jmp @inv_kb_loop
 @inv_kb_exit:
     rts
 
@@ -648,6 +744,21 @@ invader_setup:
 
 ; Input: X = enemy slot (preserved)
 invader_update:
+    ; Only animate while marching (Phase 0); freeze current frame while stopping & shooting!
+    lda g_enemy_phase, x
+    bne @inv_skip_anim
+    inc s_inv_anim_cnt
+    lda s_inv_anim_cnt
+    and #$10                    ; Slower, uniform 16-frame march beat (~0.3s per frame)
+    beq @inv_anim_f1
+    lda #SPRITE_PTR_SPACE_INVADER_2
+    bne @inv_anim_store
+@inv_anim_f1:
+    lda #SPRITE_PTR_SPACE_INVADER
+@inv_anim_store:
+    sta g_enemy_type, x
+@inv_skip_anim:
+
     lda g_enemy_phase, x
     beq @inv_phase_march
     cmp #1

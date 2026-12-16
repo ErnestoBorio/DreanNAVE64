@@ -32,7 +32,7 @@
 ; ==============================================================================
 
 ; ------------------------------------------------------------------------------
-; Input State RAM Variables: Frame-cleared (0..8)
+; Input State RAM Variables: Frame-cleared
 ; ------------------------------------------------------------------------------
 g_input_up:            !byte 0   ; 0:  1 = Move Up active, 0 = Inactive
 g_input_down:          !byte 0   ; 1:  1 = Move Down active, 0 = Inactive
@@ -42,15 +42,24 @@ g_input_fire:          !byte 0   ; 4:  1 = Fire button held down (level-triggere
 g_input_fire_pressed:  !byte 0   ; 5:  1 = Fire button newly pressed (edge-triggered)
 s_col2_active:         !byte 0   ; 6:  1 = Horizontal Column 2 active (R, D, F)
 s_col4_active:         !byte 0   ; 7:  1 = TATE Column 4 active (J, K)
-s_current_debug_key:   !byte 0   ; 8:  1 = Spawn Enemy 1..8, 9 = Clear
+!ifdef DEBUG_BUILD {
+s_current_debug_key:   !byte 0   ; 8:  1..9, 12 = Spawn Enemy, 10 = Boss, 11 = Clear
+}
+input_frame_clear_end:
 
-; Frame-preserved State Variables (9..13)
-s_prev_fire:           !byte 0   ; 9:  Previous frame fire state (used for edge-detection)
-s_prev_debug_key:      !byte 0   ; 10: Previous frame debug key (edge detector)
-g_debug_border_timer:  !byte 0   ; 11: Countdown frames for border flash feedback
-s_scan_portb:          !byte 0   ; 12: Saved Port B reading to prevent register clobbering
-s_prev_f3_key:         !byte 0   ; 13: Previous frame Shift+F3 state (edge detector)
-s_joy2_active:         !byte 0   ; 14: 1 if Joystick Port 2 is actively grounding PA0..PA4
+; Frame-preserved State Variables
+s_prev_fire:           !byte 0   ; Previous frame fire state (used for edge-detection)
+g_debug_border_timer:  !byte 0   ; Countdown frames for border flash feedback
+s_scan_portb:          !byte 0   ; Saved Port B reading to prevent register clobbering
+!ifdef DEBUG_BUILD {
+s_prev_debug_key:      !byte 0   ; Previous frame debug key (edge detector)
+s_joy2_active:         !byte 0   ; 1 if Joystick Port 2 is actively grounding PA0..PA4
+g_debug_god_mode:      !byte 0   ; 1 = Debug God Mode active (toggled via F1), 0 = Normal
+}
+input_vars_end:
+
+INPUT_FRAME_CLEAR_LAST = (input_frame_clear_end - g_input_up) - 1
+INPUT_ALL_VARS_LAST    = (input_vars_end - g_input_up) - 1
 
 ; ==============================================================================
 ; Subroutine: input_init
@@ -61,7 +70,7 @@ input_init:
     sta CIA1_DIR_A      ; Port A = Input mode
     sta CIA1_DIR_B      ; Port B = Input mode
 
-    ldx #14
+    ldx #INPUT_ALL_VARS_LAST
 -   sta g_input_up, x
     dex
     bpl -
@@ -74,7 +83,7 @@ input_init:
 ;          Joystick Port 2 from crosstalk, and evaluates single-shot fire.
 ; ==============================================================================
 input_update:
-    ; Update debug border flash timer
+    ; Update border flash feedback timer
     lda g_debug_border_timer
     beq +
     dec g_debug_border_timer
@@ -84,11 +93,12 @@ input_update:
 +
     ; 1. Reset frame input flags to 0 (inactive)
     lda #$00
-    ldx #8
+    ldx #INPUT_FRAME_CLEAR_LAST
 -   sta g_input_up, x
     dex
     bpl -
 
+!ifdef DEBUG_BUILD {
     ; --------------------------------------------------------------------------
     ; Step 0: Detect if Joystick Port 2 is actively grounding PA0..PA4.
     ; When Joy 2 is pressed, PA0..PA4 crosstalk can falsely pull PB4 low during
@@ -101,20 +111,23 @@ input_update:
     and #$1f
     eor #$1f                    ; 0 = idle, non-zero = Joy 2 grounding PA0..PA4
     sta s_joy2_active
+}
 
     ; --------------------------------------------------------------------------
     ; Step 1: Scan Keyboard Matrix (Supports Full 8-Way Diagonals & De-Ghosting)
     ; --------------------------------------------------------------------------
-    ; Configure Port A as outputs ($FF) to drive columns (Port B is already $00)
+    ; Configure Port B as inputs ($00) and Port A as outputs ($FF) to drive columns
+    lda #$00
+    sta CIA1_DIR_B
     lda #$ff
     sta CIA1_DIR_A
 
-    ; --- Column 7 ($7F = %01111111): Shortcuts '1' (PB0), '2' (PB3) ---
+!ifdef DEBUG_BUILD {
+    ; --- Column 7 ($7F = %01111111): Debug Shortcuts '1' (PB0), '2' (PB3) ---
     lda #$7f
     sta CIA1_DATA_A     ; Pull Column 7 low
     lda CIA1_DATA_B     ; Read Rows (Port B)
     sta s_scan_portb
-!ifdef DEBUG_BUILD {
     lda #1
     jsr check_col_shortcuts
 }
@@ -244,70 +257,27 @@ input_update:
     bne +
     inc g_input_fire
 +
-
-    ; --------------------------------------------------------------------------
-    ; Check Shift + F3 Shortcut (Debug Invincibility Toggle)
-    ; F3 is in Column 0 ($FE), Row PB5 (Bit 5 = 0 when pressed)
-    ; Shift is either Left Shift (Col 1 $FD, Row PB7) or Right Shift (Col 6 $BF, Row PB4)
-    ; --------------------------------------------------------------------------
-    ; 1. Check if F3 is pressed (Col 0, PB5)
+!ifdef DEBUG_BUILD {
+    ; --- Column 0 ($FE = %11111110): Debug Key F1 (PB4) -> Toggle God Mode ---
+    ; Exclude Left Shift (Col 1 PB7) & Right Shift (Col 6 PB4) so F2 doesn't trigger
     lda #$fe
     sta CIA1_DATA_A
     lda CIA1_DATA_B
-    and #$20            ; Bit 5: F3 (0 = pressed)
-    bne @f3_not_pressed
-
-    ; 2. F3 is pressed. Check if Shift is also held down:
-    ; Check Left Shift (Col 1, PB7)
-    lda #$fd
+    and #$10            ; Bit 4: F1 (0 = pressed)
+    bne @f1_done
+    lda #$fd            ; Check Left Shift (Col 1 PB7 = 0)
     sta CIA1_DATA_A
     lda CIA1_DATA_B
-    bpl @shift_f3_held  ; Bit 7 = 0 -> Left Shift pressed!
-
-    ; Check Right Shift (Col 6, PB4)
-    lda #$bf
+    bpl @f1_done
+    lda #$bf            ; Check Right Shift (Col 6 PB4 = 0)
     sta CIA1_DATA_A
     lda CIA1_DATA_B
-    and #$10            ; Bit 4 = 0 -> Right Shift pressed!
-    beq @shift_f3_held
-
-@f3_not_pressed:
-    lda #0
-    sta s_prev_f3_key   ; Release edge detector
-    jmp @after_shift_f3
-
-@shift_f3_held:
-    ; Edge-triggered toggle check
-    lda s_prev_f3_key
-    bne @after_shift_f3 ; Already held down last frame: wait for release
-    lda #1
-    sta s_prev_f3_key
-
-    ; Toggle g_player_invincible
-    lda g_player_invincible
-    eor #$01
-    sta g_player_invincible
-    beq @invuln_toggled_off
-
-    ; Toggled ON: flash border White/Cyan and play SFX
-    lda #COLOR_CYAN
-    sta VIC_BORDER_COLOR
-    lda #15             ; 15 frames feedback
-    sta g_debug_border_timer
-    lda #SFX_BONUS
-    jsr sound_play_sfx
-    jmp @after_shift_f3
-
-@invuln_toggled_off:
-    ; Toggled OFF: flash border Red and play SFX
-    lda #COLOR_RED
-    sta VIC_BORDER_COLOR
-    lda #15             ; 15 frames feedback
-    sta g_debug_border_timer
-    lda #SFX_ENEMY_SHOT
-    jsr sound_play_sfx
-
-@after_shift_f3:
+    and #$10
+    beq @f1_done
+    lda #13
+    sta s_current_debug_key
+@f1_done:
+}
     ; Release all column drivers and restore Port A & B to all-inputs
     lda #$ff
     sta CIA1_DATA_A     ; Release driven lines high
@@ -421,7 +391,12 @@ input_update:
     cpx #STATE_PLAYING
     bne @debug_eval_done
 
-    cmp #11                     ; Key 'C': Clear all enemies (disabled during boss duel & Joy2 crosstalk)
+    cmp #13                     ; Key 'F1': Toggle Debug God Mode
+    bne +
+    jsr debug_toggle_god_mode
+    rts
+
++   cmp #11                     ; Key 'C': Clear all enemies (disabled during boss duel & Joy2 crosstalk)
     bne +
     lda s_joy2_active
     bne @debug_eval_done
@@ -488,4 +463,28 @@ check_col_shortcuts:
     rts
 +   pla
     rts
+
+; ==============================================================================
+; Helper Subroutine: debug_toggle_god_mode
+; Purpose: Toggles g_debug_god_mode (F1 in DEBUG_BUILD), updates HUD "DEBUG"
+;          color (Cyan = ON, Red = OFF), flashes border, and plays SFX.
+; ==============================================================================
+debug_toggle_god_mode:
+    lda g_debug_god_mode
+    eor #$01
+    sta g_debug_god_mode
+    jsr hud_update_debug_color
+    lda #15
+    sta g_debug_border_timer
+    lda g_debug_god_mode
+    beq @god_mode_off
+    lda #COLOR_CYAN
+    sta VIC_BORDER_COLOR
+    lda #SFX_BONUS
+    jmp sound_play_sfx
+@god_mode_off:
+    lda #COLOR_RED
+    sta VIC_BORDER_COLOR
+    lda #SFX_ENEMY_SHOT
+    jmp sound_play_sfx
 }

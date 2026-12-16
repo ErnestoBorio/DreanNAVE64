@@ -1,7 +1,7 @@
 ; ==============================================================================
-; SPRITES_DATA.ASM - Complete 41 Hardware Sprite Definitions
+; SPRITES_DATA.ASM - Complete 42 Hardware Sprite Definitions
 ; ==============================================================================
-; Total: 41 Sprites x 64 bytes = 2,624 bytes ($0A40: $3000 - $3A3F)
+; Total: 42 Sprites x 64 bytes = 2,688 bytes ($0A80: $3000 - $3A7F)
 ; Each sprite consists of 63 data bytes (21 rows x 3 bytes) + 1 padding byte.
 ; Sprites 1..17 are imported from the master sprite sheet.
 ; Sprites 18..20 provide the new Bonus items (B, E, P).
@@ -11,7 +11,7 @@
 ; Sprites 32..35 provide the 4-sprite (2x2) multicolor Dreadnought boss.
 ; Sprites 36..39 provide the 4-sprite (2x2) multicolor All-Seeing Eye boss.
 ; Sprite  40     provides the Saturn gravitational hazard (Multicolor).
-; Sprite  41     provides the Space Invader enemy (Monochrome Hi-Res, X-Expanded).
+; Sprites 41..42 provide the 2-frame Space Invader enemy (Monochrome Hi-Res).
 ; ==============================================================================
 
 ; ------------------------------------------------------------------------------
@@ -56,8 +56,9 @@ SPRITE_PTR_ALL_SEEING_EYE_TL = 227 ; Sprite 36: All-Seeing Eye Boss Top-Left (X+
 SPRITE_PTR_ALL_SEEING_EYE_TR = 228 ; Sprite 37: All-Seeing Eye Boss Top-Right (X+24, Y+0) (Multicolor)
 SPRITE_PTR_ALL_SEEING_EYE_BL = 229 ; Sprite 38: All-Seeing Eye Boss Bottom-Left (X+0, Y+21) (Multicolor)
 SPRITE_PTR_ALL_SEEING_EYE_BR = 230 ; Sprite 39: All-Seeing Eye Boss Bottom-Right (X+24, Y+21) (Multicolor)
-SPRITE_PTR_SATURN            = 231 ; Sprite 40: Saturn Gravitational Hazard (Multicolor)
-SPRITE_PTR_SPACE_INVADER     = 232 ; Sprite 41: Space Invader Enemy (Monochrome Hi-Res, X-Expanded)
+SPRITE_PTR_SATURN            = 231 ; Sprite 40: Saturn Gravitational Hazard (Multicolor, 2x Scaled)
+SPRITE_PTR_SPACE_INVADER     = 232 ; Sprite 41: Space Invader Frame 1 (Monochrome Hi-Res, 2x Scaled)
+SPRITE_PTR_SPACE_INVADER_2   = 233 ; Sprite 42: Space Invader Frame 2 (Monochrome Hi-Res, 2x Scaled)
 
 ; Default alias for primary player ship
 SPRITE_PTR_PLAYER_SHIP     = 192
@@ -1158,6 +1159,33 @@ g_sprite_space_invader:
     !byte $7d, $00, $00
     !byte $18, $00, $00
     !byte $70, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00, $00, $00
+    !byte $00                  ; 64th padding byte
+
+; ------------------------------------------------------------------------------
+; Sprite 42: Space Invader Enemy - Frame 2 (Monochrome Hi-Res, 2x X & Y Expanded)
+; ------------------------------------------------------------------------------
+g_sprite_space_invader_2:
+    !byte $1e, $00, $00
+    !byte $b8, $00, $00
+    !byte $7d, $00, $00
+    !byte $36, $00, $00
+    !byte $3c, $00, $00
+    !byte $3c, $00, $00
+    !byte $3c, $00, $00
+    !byte $36, $00, $00
+    !byte $7d, $00, $00
+    !byte $b8, $00, $00
+    !byte $1e, $00, $00
     !byte $00, $00, $00
     !byte $00, $00, $00
     !byte $00, $00, $00
